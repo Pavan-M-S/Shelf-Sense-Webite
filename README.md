@@ -7,12 +7,11 @@
 
 ## Overview
 
-ShelfSense eliminates misplaced library books before they occur using:
-- **ESP32 DevKit V1** (Dual-Core Xtensa LX6 @ 240 MHz, FreeRTOS AMP — Core 1 polls RFID/switches/LCD; Core 0 executes async Cloud Firestore TLS sync via a bounded FIFO queue `N = 10` and a 20-record offline NVS Flash buffer `off_logs`)
-- **MFRC522 13.56 MHz SPI Reader** (strictly 3.3V rail) + Passive **MIFARE Classic 1K** cards & tags
-- **Selective SG90 / MG90S Servo Barriers** (`0°` locked for non-target shelves, `90°` unlocked for the mapped shelf with a 15s–18s non-blocking countdown timer)
-- **Back-Wall Mechanical Roller-Lever Verification Switches** confirming true physical book insertion prior to re-locking
-- **20×4 / 16×2 I2C LCD (PCF8574)**, Status LEDs, and **5V Active Piezo Buzzer**
+ShelfSense prevents library misplacement and streamlines circulation using:
+- **ESP32 DevKit V1** (Dual-Core Xtensa LX6 @ 240 MHz, FreeRTOS AMP — Core 1 Priority 3 polls RC522 RFID, 16×2 LCD, LEDs, Buzzer, WS2812B strip & hosts a Local LAN Dashboard on port `8080`; Core 0 Priority 1 executes Firebase Auth, 60s idle diff sync, 15s offline ROM log flush & async Firestore logging via bounded FIFO queues)
+- **RC522 (MFRC522) 13.56 MHz SPI Reader** (`SCK=18`, `MISO=19`, `MOSI=23`, `SS=5`, `RST=4`, strictly **3.3V** rail) + Passive **MIFARE Classic 1K** cards & tags
+- **60-LED WS2812B Addressable LED Strip** (`GPIO 13`, brightness capped at `60/255` for MB102 supply) divided into **4 Shelf Zones** (15 LEDs per zone: `0–14`, `15–29`, `30–44`, `45–59`)
+- **16×2 I2C LCD Display (PCF8574)** (`SDA=21`, `SCL=22`, `5V/VIN`, `0x27`/`0x3F`), **Green/Red Status LEDs** (`GPIO 25`/`26`), and **Active Piezo Buzzer** (`GPIO 27`)
 
 ### Two Strictly Separated Web Modes
 1. **Public / Customer Showcase (`CustomerShowcase.jsx`)** — Strictly read-only scrollytelling portal with multi-zone dynamic backgrounds, Apple iOS-inspired adaptive Liquid Glass surfaces, live KPI telemetry, an interactive Physical Rack & Shelf Map, masked patron UIDs, and searchable/sortable public tabs. Zero write/edit/delete controls exist in this mode.

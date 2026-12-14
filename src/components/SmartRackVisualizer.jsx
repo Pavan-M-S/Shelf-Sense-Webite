@@ -1,23 +1,23 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { BookMarked, CheckCircle2, Layers, Lock, ShieldAlert, Unlock } from 'lucide-react';
+import { BookMarked, CheckCircle2, Layers, ShieldAlert, Sparkles } from 'lucide-react';
 
 /**
  * Interactive Visual Smart Rack Map (strictly read-only).
  * Groups registered books dynamically by `rack` and `shelf` from Firestore `book_names`
- * and lets visitors inspect RFID coordinates & simulate a visual-only 90° target unlock.
+ * and lets visitors inspect RFID coordinates & preview WS2812B LED zone guidance.
  */
 export default function SmartRackVisualizer({ rackGroups = [], loading = false, error = null }) {
   const [selectedRack, setSelectedRack] = useState('all');
   const [selectedBook, setSelectedBook] = useState(null);
-  const [previewUnlockedSlot, setPreviewUnlockedSlot] = useState(null);
+  const [previewLitSlot, setPreviewLitSlot] = useState(null);
 
   useEffect(() => {
-    if (!previewUnlockedSlot) return undefined;
+    if (!previewLitSlot) return undefined;
     const timer = setTimeout(() => {
-      setPreviewUnlockedSlot(null);
+      setPreviewLitSlot(null);
     }, 5000);
     return () => clearTimeout(timer);
-  }, [previewUnlockedSlot]);
+  }, [previewLitSlot]);
 
   const visibleRacks = useMemo(() => {
     if (selectedRack === 'all') return rackGroups;
@@ -26,7 +26,7 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false, 
 
   const handleSelectBook = (book) => {
     setSelectedBook(book);
-    setPreviewUnlockedSlot(`${book.rack}-${book.shelf}`);
+    setPreviewLitSlot(`${book.rack}-${book.shelf}`);
   };
 
   if (loading && rackGroups.length === 0) {
@@ -56,7 +56,7 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false, 
           <p className="text-xs sm:text-sm text-slate-400">
             Click any book slot to verify its spatial hash{' '}
             <code className="font-mono text-cyan-300">f(uid) → (Shelf, Rack)</code> and
-            preview selective 90° servo unlocking.
+            preview its WS2812B shelf LED zone illumination.
           </p>
         </div>
 
@@ -106,20 +106,19 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false, 
               <p className="mt-1 text-xs text-slate-300">
                 Mapped to{' '}
                 <span className="font-mono text-emerald-300">
-                  Rack {selectedBook.rack} • Shelf {selectedBook.shelf}
+                  Shelf {selectedBook.shelf} • Rack {selectedBook.rack}
                 </span>{' '}
-                — Target servo unlocks to <span className="font-mono text-cyan-300">90°</span> while
-                all neighboring shelves stay locked at <span className="font-mono">0°</span>.
+                — Illuminates the target 15-LED WS2812B zone on <span className="font-mono text-cyan-300">GPIO 13</span> and prints coordinates to the 16×2 I2C LCD.
               </p>
             </div>
           </div>
           <button
             type="button"
-            onClick={() => setPreviewUnlockedSlot(`${selectedBook.rack}-${selectedBook.shelf}`)}
-            className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-cyan-400/20 border border-cyan-300/40 px-3.5 py-1.5 font-mono text-xs font-semibold text-cyan-200 hover:bg-cyan-400/30 transition-colors"
+            onClick={() => setPreviewLitSlot(`${selectedBook.rack}-${selectedBook.shelf}`)}
+            className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-emerald-400/20 border border-emerald-300/40 px-3.5 py-1.5 font-mono text-xs font-semibold text-emerald-200 hover:bg-emerald-400/30 transition-colors"
           >
-            <Unlock className="h-3.5 w-3.5" />
-            Preview 90° Unlock
+            <Sparkles className="h-3.5 w-3.5" />
+            Highlight LED Zone
           </button>
         </div>
       )}
@@ -138,7 +137,7 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false, 
             No registered books found in Firestore <code className="font-mono text-cyan-300">book_names</code>.
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            Books added via ESP32 Serial CLI or Developer Admin Panel appear here in real time.
+            Books added in Firestore or via Developer Admin Panel appear here in real time.
           </p>
         </div>
       ) : (
@@ -166,14 +165,14 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false, 
               <div className="space-y-3">
                 {rackGroup.shelves.map((shelfGroup) => {
                   const slotKey = `${rackGroup.rack}-${shelfGroup.shelf}`;
-                  const isPreviewOpen = previewUnlockedSlot === slotKey;
+                  const isZoneLit = previewLitSlot === slotKey;
 
                   return (
                     <div
                       key={slotKey}
                       className={`rounded-xl border p-3.5 transition-all duration-300 ${
-                        isPreviewOpen
-                          ? 'bg-cyan-500/[0.08] border-cyan-300/45 shadow-cyan-pulse'
+                        isZoneLit
+                          ? 'bg-emerald-500/[0.09] border-emerald-300/50 shadow-mint-pulse'
                           : 'bg-white/[0.025] border-white/10'
                       }`}
                     >
@@ -184,27 +183,18 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false, 
                           </span>
                           <span className="font-mono text-[10px] text-slate-500">
                             ({shelfGroup.books.length}{' '}
-                            {shelfGroup.books.length === 1 ? 'slot' : 'slots'})
+                            {shelfGroup.books.length === 1 ? 'book' : 'books'})
                           </span>
                         </div>
                         <span
                           className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-[10px] font-semibold ${
-                            isPreviewOpen
-                              ? 'bg-cyan-400/20 text-cyan-200 border border-cyan-300/40'
+                            isZoneLit
+                              ? 'bg-emerald-400/20 text-emerald-200 border border-emerald-300/40'
                               : 'bg-white/[0.05] text-slate-400 border border-white/10'
                           }`}
                         >
-                          {isPreviewOpen ? (
-                            <>
-                              <Unlock className="h-3 w-3" />
-                              SERVO 90° UNLOCKED
-                            </>
-                          ) : (
-                            <>
-                              <Lock className="h-3 w-3" />
-                              BARRIER 0° LOCKED
-                            </>
-                          )}
+                          <Sparkles className="h-3 w-3" />
+                          {isZoneLit ? 'WS2812B ZONE LIT' : 'LED STRIP STANDBY'}
                         </span>
                       </div>
 

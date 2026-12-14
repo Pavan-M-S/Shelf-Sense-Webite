@@ -30,32 +30,32 @@ const WORKFLOW_STEPS = [
     title: 'Student ID Tap',
     badge: 'S0 → S1',
     detail:
-      'Patron taps a passive MIFARE Classic 1K student card against the 13.56 MHz MFRC522 SPI reader (3.3V rail). Core 1 authenticates the UID in under 50 ms against NVS Flash.',
-    hardware: 'MFRC522 • 3.3V SPI • Green Status LED',
+      'Patron taps a passive MIFARE Classic 1K student card against the 13.56 MHz RC522 SPI reader (3.3V rail). Core 1 authenticates the UID in under 50 ms against NVS ROM ("students").',
+    hardware: 'RC522 (3.3V SPI) • Green LED (GPIO 25)',
   },
   {
     step: '02',
-    title: 'Book RFID Scan',
+    title: 'Book RFID Scan (18s Window)',
     badge: 'f(uid) → (S, R)',
     detail:
-      'Patron scans the book tag. The Spatial Coordinate Hash maps the book UID directly to its exact (Shelf, Rack) destination while the 20×4 I2C LCD guides the patron.',
-    hardware: 'MIFARE 1K Book Tag • PCF8574 I2C LCD',
+      'Within the 18-second non-blocking session window, patron scans the book tag. Spatial Coordinate Hash maps the UID to its exact (Shelf, Rack) in NVS ROM ("books").',
+    hardware: 'MIFARE 1K Book Tag • NVS Flash Lookup',
   },
   {
     step: '03',
-    title: 'Selective 90° Servo Unlock',
-    badge: 'TARGET 90° • OTHERS 0°',
+    title: 'WS2812B Zone & 16×2 LCD Guidance',
+    badge: 'GPIO 13 • 0x27 LCD',
     detail:
-      'Only the target shelf servo barrier arm rotates from 0° to 90° under a non-blocking 15s–18s countdown timer. Every wrong shelf remains physically locked at 0°.',
-    hardware: 'SG90 / MG90S Servo Array • Non-Blocking Timer',
+      'The exact 15-LED segment for the target shelf lights up on the 60-LED WS2812B strip (Zones 1–4) while the 16×2 I2C LCD scrolls the full book title and displays Shelf:X Rack:Y.',
+    hardware: 'WS2812B 60-LED Strip (GPIO 13) • 16×2 I2C LCD',
   },
   {
     step: '04',
-    title: 'Rear Roller-Lever Switch Verification',
-    badge: 'SW CLOSED → SYNC',
+    title: 'Audio-Visual Confirm & Cloud Sync',
+    badge: 'CORE 0 → FIRESTORE',
     detail:
-      'Sliding the book all the way to the back wall depresses the mechanical roller-lever verification switch, proving physical placement before re-locking at 0° and queuing Firestore sync.',
-    hardware: 'Roller-Lever Microswitch • FreeRTOS FIFO (N=10)',
+      'Green LED (GPIO 25) and Active Buzzer (GPIO 27) chirp confirmation while Core 0 dispatches the library_logs event asynchronously to Cloud Firestore (or 20-record off_logs NVS buffer if offline).',
+    hardware: 'Buzzer (GPIO 27) • FreeRTOS FIFO • LAN Dashboard :8080',
   },
 ];
 
@@ -65,23 +65,23 @@ const CAPABILITIES = [
     title: 'Sub-50ms Offline NVS Cache',
     tag: '20-Record Buffer',
     description:
-      'Stores book/student UID tables and a 20-record circular off_logs buffer in ESP32 NVS Flash so circulation never stalls during Wi-Fi outages.',
+      'Stores student rosters ("students"), book catalogs ("books"), and a 20-record off_logs buffer in ESP32 NVS Flash so circulation never stalls during Wi-Fi outages.',
     accent: 'cyan',
   },
   {
-    icon: Lock,
-    title: 'Selective Mechanical Servo Locking',
-    tag: '0° / 90° Barrier',
+    icon: Sparkles,
+    title: '60-LED WS2812B Shelf Guidance',
+    tag: '4 Zones • GPIO 13',
     description:
-      'Misplacement becomes physically impossible: non-target shelves stay locked at 0° while only the destination shelf opens to 90° for 15s–18s.',
+      'Divides 60 NeoPixel LEDs into four 15-LED shelf/rack segments (0–14, 15–29, 30–44, 45–59) with 75% Red calibration and brightness capped at 60/255 for MB102 power safety.',
     accent: 'emerald',
   },
   {
     icon: CheckCircle2,
-    title: 'Roller-Lever Physical Verification',
-    tag: 'Zero Ghost Check-Ins',
+    title: '16×2 I2C LCD + 5-Min Auto-Dim',
+    tag: 'Strictly Patron UI',
     description:
-      'Back-wall mechanical roller-lever microswitches verify true physical insertion before updating availability and closing the barrier.',
+      'Dedicated 16×2 PCF8574 LCD (SDA 21, SCL 22) smoothly scrolls long book titles and coordinates while suppressing all Wi-Fi/cloud diagnostics from the patron screen.',
     accent: 'cyan',
   },
   {
@@ -89,15 +89,15 @@ const CAPABILITIES = [
     title: 'Dual-Core FreeRTOS Multiprocessing',
     tag: 'AMP Core 1 + Core 0',
     description:
-      'Core 1 runs deterministic RFID/switch/LCD polling while Core 0 handles asynchronous HTTPS/TLS Firestore sync via a bounded FIFO queue (N = 10).',
+      'Core 1 (Priority 3) runs zero-latency RC522 polling, LCD, strip & LAN Dashboard (:8080); Core 0 (Priority 1) handles Firebase Auth, 60s diff sync & 15s offline flush.',
     accent: 'indigo',
   },
   {
     icon: ShieldAlert,
-    title: 'Security & Walk-Away Alerts',
+    title: 'Security & 18s Timeout Alerts',
     tag: 'SECURITY_ALERT',
     description:
-      'Triggers active piezo buzzer alarms, red status LEDs, and real-time SECURITY_ALERT / SESSION_TIMEOUT cloud logs if a session expires or misfires.',
+      'Triggers a 2-second rapid Red LED (GPIO 26) + Buzzer (GPIO 27) emergency alarm on unregistered/suspended tags and logs SECURITY_ALERT or SESSION_TIMEOUT events.',
     accent: 'amber',
   },
   {
@@ -105,7 +105,7 @@ const CAPABILITIES = [
     title: 'Set-Difference Flash Wear Levelling',
     tag: 'Δ Delta Sync',
     description:
-      'Computes the symmetric set difference Δ between cloud and NVS cache so only changed records trigger Flash writes, extending ESP32 memory lifespan.',
+      'Computes the symmetric set difference Δ between Firestore and NVS ROM every 60s (idle) and post-round so only changed records trigger Flash writes.',
     accent: 'emerald',
   },
 ];
@@ -114,57 +114,57 @@ const HARDWARE_SPECS = [
   {
     name: 'ESP32 DevKit V1',
     role: 'Dual-Core Microcontroller',
-    spec: 'Xtensa LX6 @ 240 MHz • Wi-Fi • FreeRTOS AMP (Core 1 Poll / Core 0 TLS Sync)',
+    spec: 'Xtensa LX6 @ 240 MHz • FreeRTOS AMP (Core 1 UI/RFID • Core 0 Cloud Sync) • LAN Dashboard :8080',
     rail: '5V VIN / 3.3V Logic',
   },
   {
-    name: 'MFRC522 13.56 MHz Reader',
-    role: 'RFID SPI Transceiver',
-    spec: 'ISO/IEC 14443-A • Passive MIFARE Classic 1K Student Cards & Book Tags',
+    name: 'RC522 (MFRC522) Reader',
+    role: '13.56 MHz RFID SPI',
+    spec: 'VSPI (SCK=18, MISO=19, MOSI=23, SS=5, RST=4) • Passive MIFARE Classic 1K Cards & Book Tags',
     rail: 'Strictly 3.3V Rail',
   },
   {
-    name: '20×4 / 16×2 I2C LCD',
-    role: 'Patron Guidance Display',
-    spec: 'PCF8574 I2C Backpack (SDA/SCL) • Live Shelf Prompt & Countdown Readout',
-    rail: '5V / Level-Matched I2C',
+    name: '16×2 I2C LCD Display',
+    role: 'Patron Guidance Screen',
+    spec: 'PCF8574 I2C Backpack (SDA=GPIO 21, SCL=GPIO 22, 0x27/0x3F) • Adaptive Title Scroll & 5-Min Dim',
+    rail: '5V / VIN Rail',
   },
   {
-    name: 'SG90 / MG90S Servos',
-    role: 'Selective Shelf Barriers',
-    spec: '50 Hz PWM • 0° Locked Barrier / 90° Target Shelf Access (15s–18s Timer)',
-    rail: 'Dedicated 5V Servo Rail',
+    name: '60-LED WS2812B Strip',
+    role: '4-Zone Shelf Guidance',
+    spec: 'DIN=GPIO 13 • 4 Shelf Zones (LEDs 0–14, 15–29, 30–44, 45–59) • Brightness Capped 60/255',
+    rail: 'External 5V / MB102',
   },
   {
-    name: 'Roller-Lever Switches',
-    role: 'Back-Wall Placement Sensor',
-    spec: 'SPDT Mechanical Microswitch • Debounced Physical Insertion Verification',
-    rail: '3.3V Input Pullup',
+    name: 'Green & Red Status LEDs',
+    role: 'Visual Feedback Indicators',
+    spec: 'Green LED (GPIO 25) & Red LED (GPIO 26) paired with 220Ω current-limiting resistors',
+    rail: '3.3V GPIO (220Ω)',
   },
   {
-    name: 'Status LEDs & Active Buzzer',
-    role: 'Audio-Visual Feedback',
-    spec: 'Addressable LED Strip / 5mm Green & Red LEDs + 5V Active Piezo Buzzer',
-    rail: '3.3V GPIO / 5V Buzzer',
+    name: 'Active Piezo Buzzer',
+    role: 'Audio Feedback & Alarms',
+    spec: 'GPIO 27 • Synchronized success chirps, standard alerts & 10-pulse 2s emergency security alarm',
+    rail: '3.3V GPIO / Common GND',
   },
 ];
 
 const FAQ_ITEMS = [
   {
-    q: 'How does ShelfSense prevent misplaced books instead of merely detecting them?',
-    a: 'Traditional smart shelves only report an error after a book has already been placed in the wrong slot. ShelfSense enforces spatial discipline physically: after scanning a book tag, only the destination shelf’s SG90/MG90S servo arm unlocks to 90° while every other shelf stays physically blocked at 0°, and a rear roller-lever switch verifies the book actually landed at the back wall.',
+    q: 'How does ShelfSense guide patrons directly to the exact shelf and rack?',
+    a: 'When an authenticated student scans a book tag within the 18-second session window, Core 1 resolves the spatial coordinates f(uid) → (Shelf, Rack) in under 50 ms from NVS Flash, illuminates the corresponding 15-LED zone on the 60-LED WS2812B strip (GPIO 13), and scrolls the title alongside "Shelf:X  Rack:Y" on the 16×2 I2C LCD.',
   },
   {
     q: 'What happens if the school library loses Wi-Fi connectivity?',
-    a: 'Core 1 never waits on network I/O. It verifies student cards and book coordinates in under 50 ms using ESP32 Non-Volatile Storage (NVS Flash) and appends transactions into a 20-record circular off_logs buffer. Once Wi-Fi reconnects, Core 0 drains the bounded FIFO queue (N = 10) and syncs with Cloud Firestore automatically.',
+    a: 'Core 1 never waits on network I/O. It verifies student cards and book coordinates in under 50 ms using ESP32 Non-Volatile Storage (NVS Flash) and appends transactions into a 20-record circular off_logs buffer. A Local LAN Web Dashboard on port 8080 also stays reachable on the local network, and Core 0 automatically flushes off_logs to Cloud Firestore when Wi-Fi returns.',
   },
   {
-    q: 'Why is the MFRC522 strictly powered on the 3.3V rail?',
-    a: 'The MFRC522 RFID transceiver IC has a strict 3.3V maximum supply rating. Driving it from a clean 3.3V rail directly matches the ESP32 DevKit V1 GPIO voltage levels and prevents hardware damage or SPI brownout resets.',
+    q: 'Why is the RC522 strictly powered on the 3.3V rail?',
+    a: 'The MFRC522 RFID transceiver IC has a strict 3.3V maximum supply rating (5V will damage the chip). Powering it from 3.3V matches the ESP32 VSPI GPIO levels directly.',
   },
   {
     q: 'How does Symmetric Set-Difference Sync protect the ESP32 Flash memory?',
-    a: 'Instead of rewriting the entire catalog on every sync cycle, the firmware computes Δ = (C \\ R) ∪ (R \\ C) ∪ {x ∈ C ∩ R | state_C(x) ≠ state_R(x)} and applies only incremental deltas, dramatically reducing NVS Flash erase/write wear.',
+    a: 'Instead of rewriting the entire catalog on every sync cycle, Core 0 computes Δ = (C \\ R) ∪ (R \\ C) ∪ {x ∈ C ∩ R | state_C(x) ≠ state_R(x)} during 60s idle checks and post-round syncs, writing only changed records to NVS Flash.',
   },
   {
     q: 'Can public visitors modify books, students, or logs from this portal?',
@@ -348,8 +348,8 @@ export default function CustomerShowcase({
 
               <p className="text-base sm:text-lg text-slate-300 leading-relaxed max-w-xl">
                 <strong className="text-white font-semibold">ShelfSense</strong> combines 13.56 MHz
-                RFID tagging, selective SG90/MG90S servo barrier locks, and rear roller-lever
-                placement verification switches on an ESP32 FreeRTOS dual-core architecture—streaming
+                RFID tagging, a 4-zone 60-LED WS2812B shelf guidance strip, 16×2 I2C LCD prompts,
+                and audio-visual status alerts on an ESP32 FreeRTOS dual-core architecture—streaming
                 every circulation event live to Cloud Firestore.
               </p>
 
@@ -477,7 +477,7 @@ export default function CustomerShowcase({
           aria-hidden="true"
           className="pointer-events-none absolute top-10 left-0 whitespace-nowrap font-mono font-black text-[4.5rem] sm:text-[7rem] tracking-tighter text-white/[0.025] select-none parallax-watermark"
         >
-          SHELFSENSE // 13.56 MHz // SELECTIVE SERVO BARRIER // ROLLER-LEVER VERIFICATION
+          SHELFSENSE // 13.56 MHz // WS2812B 4-ZONE GUIDANCE // ESP32 FREERTOS
         </div>
 
         <div className="relative mx-auto max-w-7xl space-y-16">
@@ -488,31 +488,32 @@ export default function CustomerShowcase({
                 • THE PROBLEM &amp; SOLUTION
               </p>
               <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-white">
-                Physical Prevention Over Post-Hoc Detection
+                Instant Visual Guidance &amp; Real-Time Accountability
               </h2>
               <p className="text-slate-300 leading-relaxed text-sm sm:text-base">
                 In school and campus libraries, a single book placed on the wrong shelf becomes
-                effectively invisible to students searching the catalog. Passive RFID gates only
-                discover mistakes hours or days later during manual inventory sweeps.
+                effectively invisible to students searching the catalog. Manual shelf lookups slow
+                down returns and leave staff auditing shelves by hand.
               </p>
               <p className="text-slate-400 leading-relaxed text-sm sm:text-base">
-                <span className="text-white font-medium">ShelfSense</span> intervenes at the exact
-                moment of return: by locking every wrong shelf behind a <code className="font-mono text-cyan-300">0°</code> servo
-                barrier arm and confirming final insertion with a back-wall roller-lever switch,
-                misplacement is prevented mechanically before the transaction completes.
+                <span className="text-white font-medium">ShelfSense</span> eliminates guesswork at
+                the exact moment of return: scanning the book immediately lights up the exact 15-LED
+                WS2812B shelf zone (<code className="font-mono text-cyan-300">GPIO 13</code>), scrolls
+                the destination on the <code className="font-mono text-cyan-300">16×2 I2C LCD</code>,
+                and logs every scan to Cloud Firestore.
               </p>
 
               <div className="grid grid-cols-2 gap-3 pt-2">
                 <div className="liquid-glass rounded-2xl p-4">
-                  <div className="font-mono text-lg font-bold text-cyan-300">0° vs 90°</div>
+                  <div className="font-mono text-lg font-bold text-cyan-300">4 Zones</div>
                   <p className="mt-1 text-xs text-slate-400">
-                    Selective servo angle isolation with 15s–18s non-blocking countdown
+                    60-LED WS2812B strip mapped across 15-LED shelf/rack segments
                   </p>
                 </div>
                 <div className="liquid-glass rounded-2xl p-4">
-                  <div className="font-mono text-lg font-bold text-emerald-300">100%</div>
+                  <div className="font-mono text-lg font-bold text-emerald-300">18s Window</div>
                   <p className="mt-1 text-xs text-slate-400">
-                    Physical back-wall roller-lever verification before re-lock
+                    Non-blocking book scan timer with SESSION_TIMEOUT alert logging
                   </p>
                 </div>
               </div>
@@ -566,59 +567,46 @@ export default function CustomerShowcase({
                   {/* Connector 2 -> 3 */}
                   <path d="M258 62 H294" stroke={activeStepIdx >= 2 ? '#00f0ff' : '#334155'} strokeWidth="2" strokeDasharray="4 3" />
 
-                  {/* Step 3: Selective Servo Arm (0 deg vs 90 deg rotation) */}
+                  {/* Step 3: WS2812B 4-Zone Shelf Strip + 16x2 LCD */}
                   <g opacity={activeStepIdx === 2 ? 1 : 0.5} className="transition-opacity duration-500">
-                    <rect x="302" y="28" width="104" height="106" rx="10" fill="#07141f" stroke="rgba(255,255,255,0.2)" strokeWidth="1.2" />
-                    <text x="354" y="46" textAnchor="middle" fill="#94a3b8" fontSize="8.5" fontFamily="JetBrains Mono">SERVO BARRIER</text>
-                    {/* Servo Pivot */}
-                    <circle cx="332" cy="96" r="8" fill="#0f293a" stroke="#00f0ff" strokeWidth="1.5" />
-                    {/* Rotating Barrier Arm */}
-                    <g
-                      style={{
-                        transformOrigin: '332px 96px',
-                        transform: activeStepIdx === 2 ? 'rotate(-85deg)' : 'rotate(0deg)',
-                        transition: 'transform 0.65s cubic-bezier(0.22, 1, 0.36, 1)',
-                      }}
-                    >
-                      <rect x="332" y="93" width="56" height="6" rx="3" fill={activeStepIdx === 2 ? '#00f0ff' : '#f59e0b'} />
-                    </g>
+                    <rect x="302" y="28" width="104" height="106" rx="10" fill="#07141f" stroke={activeStepIdx === 2 ? '#34d399' : 'rgba(255,255,255,0.2)'} strokeWidth="1.4" />
+                    <text x="354" y="46" textAnchor="middle" fill="#94a3b8" fontSize="8.5" fontFamily="JetBrains Mono">WS2812B STRIP</text>
+                    {/* 4 LED Zone Bars */}
+                    {[0, 1, 2, 3].map((z) => (
+                      <rect
+                        key={z}
+                        x={314 + z * 21}
+                        y="60"
+                        width="16"
+                        height="38"
+                        rx="4"
+                        fill={activeStepIdx === 2 && z === 0 ? '#34d399' : 'rgba(255,255,255,0.08)'}
+                        stroke={activeStepIdx === 2 && z === 0 ? '#6ee7b7' : 'rgba(255,255,255,0.18)'}
+                        strokeWidth="1"
+                      />
+                    ))}
                     <text
                       x="354"
                       y="122"
                       textAnchor="middle"
-                      fill={activeStepIdx === 2 ? '#00f0ff' : '#fbbf24'}
-                      fontSize="9"
+                      fill={activeStepIdx === 2 ? '#34d399' : '#94a3b8'}
+                      fontSize="8.5"
                       fontFamily="JetBrains Mono"
                     >
-                      {activeStepIdx === 2 ? '90° OPEN (18s)' : '0° LOCKED'}
+                      {activeStepIdx === 2 ? 'ZONE 1 LIT (G13)' : '60 LEDs IDLE'}
                     </text>
                   </g>
 
                   {/* Connector 3 -> 4 */}
                   <path d="M416 62 H446" stroke={activeStepIdx === 3 ? '#34d399' : '#334155'} strokeWidth="2" strokeDasharray="4 3" />
 
-                  {/* Step 4: Back-Wall Roller-Lever Switch */}
+                  {/* Step 4: Status LEDs, Buzzer & Cloud Sync */}
                   <g opacity={activeStepIdx === 3 ? 1 : 0.45} className="transition-opacity duration-500">
                     <rect x="454" y="28" width="90" height="106" rx="10" fill="#061b18" stroke={activeStepIdx === 3 ? '#34d399' : 'rgba(255,255,255,0.2)'} strokeWidth="1.5" />
-                    <text x="499" y="46" textAnchor="middle" fill="#94a3b8" fontSize="8" fontFamily="JetBrains Mono">BACK-WALL SW</text>
-                    {/* Switch Body */}
-                    <rect x="506" y="72" width="18" height="32" rx="3" fill="#0f293a" stroke="#34d399" strokeWidth="1.2" />
-                    {/* Roller Lever Arm */}
-                    <line
-                      x1="506"
-                      y1="96"
-                      x2={activeStepIdx === 3 ? '500' : '486'}
-                      y2="68"
-                      stroke="#34d399"
-                      strokeWidth="2.4"
-                      strokeLinecap="round"
-                    />
-                    <circle
-                      cx={activeStepIdx === 3 ? '500' : '486'}
-                      cy="66"
-                      r="4"
-                      fill={activeStepIdx === 3 ? '#34d399' : '#94a3b8'}
-                    />
+                    <text x="499" y="46" textAnchor="middle" fill="#94a3b8" fontSize="8" fontFamily="JetBrains Mono">CORE 0 SYNC</text>
+                    <circle cx="482" cy="78" r="9" fill={activeStepIdx === 3 ? '#34d399' : '#1e293b'} />
+                    <circle cx="516" cy="78" r="9" fill="rgba(239,68,68,0.25)" stroke="#ef4444" strokeWidth="1" />
+                    <text x="499" y="102" textAnchor="middle" fill="#7dd3fc" fontSize="8" fontFamily="JetBrains Mono">BUZZER G27</text>
                     <text
                       x="499"
                       y="122"
@@ -627,7 +615,7 @@ export default function CustomerShowcase({
                       fontSize="8.5"
                       fontFamily="JetBrains Mono"
                     >
-                      {activeStepIdx === 3 ? 'VERIFIED!' : 'STANDBY'}
+                      {activeStepIdx === 3 ? 'SYNCED!' : 'STANDBY'}
                     </text>
                   </g>
                 </svg>
@@ -1031,7 +1019,7 @@ export default function CustomerShowcase({
               </span>
             </div>
             <p className="text-xs sm:text-sm text-slate-300">
-              Smart RFID &amp; Switch-Based Library Rack for Misplaced Books
+              Smart RFID &amp; Addressable LED Shelf Guidance System for Misplaced Books
             </p>
             <p className="text-xs text-slate-400">
               <strong className="text-slate-200">Team Epic Crafterz:</strong> M.A. Pavan &amp; S.

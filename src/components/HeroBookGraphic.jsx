@@ -1,47 +1,50 @@
 import React, { useEffect, useState } from 'react';
-import { BookOpen, Cpu, Radio, CheckCircle2, Lock, Unlock } from 'lucide-react';
+import { BookOpen, Cpu, Radio, CheckCircle2, Sparkles, Volume2 } from 'lucide-react';
 
 const SIMULATION_STAGES = [
   {
     id: 'S0',
     title: 'S0: WAITING_FOR_STUDENT',
-    subtitle: 'MFRC522 Polling @ 13.56 MHz',
-    servoAngle: 0,
-    switchClosed: false,
-    accent: 'cyan',
-    lcdLine1: 'SHELFSENSE READY',
-    lcdLine2: 'TAP STUDENT ID  ',
+    subtitle: 'MFRC522 Polling @ 13.56 MHz (SPI)',
+    litZone: -1,
+    indicator: 'STANDBY',
+    lcdLine1: 'Please Tap Your ',
+    lcdLine2: 'Student ID Card ',
   },
   {
     id: 'S1',
     title: 'S1: WAITING_FOR_BOOK',
-    subtitle: 'Student Authenticated • Scan Book Tag',
-    servoAngle: 0,
-    switchClosed: false,
-    accent: 'sky',
+    subtitle: 'Patron Authenticated • 18s Non-Blocking Window',
+    litZone: -1,
+    indicator: 'GREEN LED',
     lcdLine1: 'ID OK: PATRON   ',
-    lcdLine2: 'SCAN BOOK RFID  ',
+    lcdLine2: 'Tap Your Book...',
   },
   {
-    id: 'UNLOCK',
-    title: 'TARGET SHELF UNLOCKED (90°)',
-    subtitle: 'Wrong Shelves Locked 0° • 18s Timer',
-    servoAngle: 90,
-    switchClosed: false,
-    accent: 'emerald',
-    lcdLine1: 'RACK 1 • SHELF 1',
-    lcdLine2: 'SERVO 90 DEG [18]',
+    id: 'GUIDE',
+    title: 'WS2812B SHELF ZONE LIT (GPIO 13)',
+    subtitle: '15-LED Segment Illuminated • 16×2 LCD Scrolling Title',
+    litZone: 0,
+    indicator: 'ZONE 1 LIT',
+    lcdLine1: 'ShelfSense Book ',
+    lcdLine2: 'Shelf:1  Rack:1 ',
   },
   {
-    id: 'VERIFIED',
-    title: 'ROLLER-LEVER SWITCH CLOSED',
-    subtitle: 'Physical Placement Confirmed • NVS + Cloud Sync',
-    servoAngle: 0,
-    switchClosed: true,
-    accent: 'mint',
-    lcdLine1: 'PLACED VERIFIED ',
-    lcdLine2: 'LOCKED 0° • SYNC',
+    id: 'SYNC',
+    title: 'CONFIRMED & CORE 0 CLOUD SYNC',
+    subtitle: 'Green LED + Buzzer (GPIO 25/27) • Firestore Queued',
+    litZone: 0,
+    indicator: 'BUZZER + SYNC',
+    lcdLine1: 'ShelfSense Ready',
+    lcdLine2: ' Smart Library  ',
   },
+];
+
+const SHELF_ZONES = [
+  { label: 'Zone 1', coords: 'S1 • R1', leds: '0–14' },
+  { label: 'Zone 2', coords: 'S2 • R1', leds: '15–29' },
+  { label: 'Zone 3', coords: 'S3 • R1', leds: '30–44' },
+  { label: 'Zone 4', coords: 'S4 • R3', leds: '45–59' },
 ];
 
 export default function HeroBookGraphic({ telemetry }) {
@@ -74,6 +77,14 @@ export default function HeroBookGraphic({ telemetry }) {
     ? 'CHECK RULES'
     : 'AWAITING SCAN';
 
+  // Highlight matching live shelf zone if live log exists during GUIDE/SYNC stages
+  const resolvedZoneIdx =
+    stage.litZone >= 0
+      ? hasLiveLog && Number(latestLog.shelf) >= 1 && Number(latestLog.shelf) <= 4
+        ? Number(latestLog.shelf) - 1
+        : stage.litZone
+      : -1;
+
   return (
     <div className="relative w-full max-w-xl mx-auto">
       {/* Ambient Radial Aura Behind Card */}
@@ -91,7 +102,7 @@ export default function HeroBookGraphic({ telemetry }) {
             </span>
             <div>
               <p className="font-mono text-[11px] uppercase tracking-widest text-cyan-300">
-                13.56 MHz MFRC522 Core
+                13.56 MHz RC522 Core
               </p>
               <p className="text-xs text-slate-300 font-medium">{stage.title}</p>
             </div>
@@ -105,7 +116,7 @@ export default function HeroBookGraphic({ telemetry }) {
           </button>
         </div>
 
-        {/* Central Animated SVG Core + Rack Matrix */}
+        {/* Central Animated SVG Core + WS2812B Zone Matrix */}
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 py-5 items-center">
           {/* Left SVG: Concentric RFID Waves + Tagged Book */}
           <div className="sm:col-span-6 relative flex items-center justify-center">
@@ -162,7 +173,7 @@ export default function HeroBookGraphic({ telemetry }) {
                 style={{ transformOrigin: '120px 110px' }}
               />
 
-              {/* MFRC522 Reader PCB Antenna Pad */}
+              {/* RC522 Reader PCB Antenna Pad */}
               <rect
                 x="58"
                 y="144"
@@ -193,7 +204,7 @@ export default function HeroBookGraphic({ telemetry }) {
                 fontFamily="JetBrains Mono, monospace"
                 letterSpacing="1.2"
               >
-                MFRC522 • 3.3V SPI
+                RC522 • 3.3V SPI
               </text>
 
               {/* Floating RFID Tagged Book */}
@@ -201,12 +212,11 @@ export default function HeroBookGraphic({ telemetry }) {
                 className="transition-transform duration-700"
                 style={{
                   transform:
-                    stage.id === 'S1' || stage.id === 'UNLOCK'
+                    stage.id === 'S1' || stage.id === 'GUIDE'
                       ? 'translate3d(0, 6px, 0)'
                       : 'translate3d(0, -6px, 0)',
                 }}
               >
-                {/* Book Body */}
                 <rect
                   x="76"
                   y="40"
@@ -214,12 +224,10 @@ export default function HeroBookGraphic({ telemetry }) {
                   height="88"
                   rx="10"
                   fill="url(#bookCoverGrad)"
-                  stroke={stage.id === 'VERIFIED' ? '#34d399' : '#00f0ff'}
+                  stroke={stage.id === 'SYNC' ? '#34d399' : '#00f0ff'}
                   strokeWidth="1.6"
                 />
-                {/* Book Spine Accent */}
                 <rect x="76" y="40" width="14" height="88" rx="4" fill="rgba(0,240,255,0.2)" />
-                {/* Book Cover Lines */}
                 <line x1="100" y1="58" x2="148" y2="58" stroke="#e2e8f0" strokeOpacity="0.65" strokeWidth="2.5" strokeLinecap="round" />
                 <line x1="100" y1="68" x2="136" y2="68" stroke="#94a3b8" strokeOpacity="0.5" strokeWidth="2" strokeLinecap="round" />
 
@@ -258,7 +266,7 @@ export default function HeroBookGraphic({ telemetry }) {
             </svg>
           </div>
 
-          {/* Right Mini Smart Rack Servo Matrix + 20x4 LCD Preview */}
+          {/* Right Mini WS2812B 4-Zone Shelf Strip + 16x2 I2C LCD Preview */}
           <div className="sm:col-span-6 space-y-3">
             {/* Coordinate Hash Badge */}
             <div className="rounded-2xl bg-black/40 border border-white/10 p-3">
@@ -271,7 +279,7 @@ export default function HeroBookGraphic({ telemetry }) {
               </p>
               <div className="mt-1.5 flex items-center justify-between gap-2">
                 <span className="font-mono text-[10px] text-emerald-300 bg-emerald-400/10 border border-emerald-400/25 rounded px-1.5 py-0.5">
-                  UID {sampleUid}
+                  {sampleUid}
                 </span>
                 <span className="font-mono text-[11px] font-semibold text-cyan-300">
                   Shelf {targetShelf} • Rack {targetRack}
@@ -279,44 +287,38 @@ export default function HeroBookGraphic({ telemetry }) {
               </div>
             </div>
 
-            {/* 2x2 Selective Servo Barrier Matrix */}
+            {/* 60-LED WS2812B Strip Zone Matrix (GPIO 13) */}
             <div className="rounded-2xl bg-black/40 border border-white/10 p-3">
               <div className="flex items-center justify-between text-[10px] font-mono text-slate-400 mb-2">
-                <span>SERVO BARRIERS</span>
-                <span className={stage.servoAngle === 90 ? 'text-cyan-300' : 'text-emerald-300'}>
-                  {stage.servoAngle === 90 ? 'TARGET 90° OPEN' : 'ALL LOCKED 0°'}
+                <span>WS2812B STRIP (GPIO 13)</span>
+                <span className={resolvedZoneIdx >= 0 ? 'text-emerald-300' : 'text-slate-400'}>
+                  {resolvedZoneIdx >= 0 ? `ZONE ${resolvedZoneIdx + 1} LIT` : '60 LEDs IDLE'}
                 </span>
               </div>
               <div className="grid grid-cols-2 gap-2">
-                {[1, 2, 3, 4].map((slot) => {
-                  const isTarget = slot === 1;
-                  const unlocked = isTarget && stage.servoAngle === 90;
-                  const verified = isTarget && stage.switchClosed;
+                {SHELF_ZONES.map((zone, idx) => {
+                  const isLit = idx === resolvedZoneIdx;
                   return (
                     <div
-                      key={slot}
+                      key={zone.label}
                       className={`rounded-xl px-2.5 py-2 border transition-all duration-300 ${
-                        unlocked
-                          ? 'bg-cyan-400/15 border-cyan-300/50 shadow-cyan-pulse'
-                          : verified
-                          ? 'bg-emerald-400/15 border-emerald-300/50'
+                        isLit
+                          ? 'bg-emerald-400/15 border-emerald-300/55 shadow-mint-pulse'
                           : 'bg-white/[0.03] border-white/10'
                       }`}
                     >
                       <div className="flex items-center justify-between">
                         <span className="font-mono text-[10px] text-slate-300">
-                          S{slot}
+                          {zone.coords}
                         </span>
-                        {unlocked ? (
-                          <Unlock className="h-3 w-3 text-cyan-300" />
-                        ) : verified ? (
-                          <CheckCircle2 className="h-3 w-3 text-emerald-300" />
+                        {isLit ? (
+                          <Sparkles className="h-3 w-3 text-emerald-300" />
                         ) : (
-                          <Lock className="h-3 w-3 text-slate-500" />
+                          <span className="h-2 w-2 rounded-full bg-slate-700" />
                         )}
                       </div>
                       <p className="mt-1 font-mono text-[10px] font-semibold text-white">
-                        {unlocked ? '90° OPEN' : verified ? 'SW CLOSED' : '0° LOCKED'}
+                        {isLit ? `LEDs ${zone.leds} ON` : `LEDs ${zone.leds}`}
                       </p>
                     </div>
                   );
@@ -324,11 +326,11 @@ export default function HeroBookGraphic({ telemetry }) {
               </div>
             </div>
 
-            {/* Simulated 20x4 I2C LCD Screen */}
+            {/* Simulated 16x2 I2C LCD Screen */}
             <div className="rounded-xl bg-[#041d15] border border-emerald-400/35 px-3 py-2 font-mono text-[11px] leading-snug text-emerald-300 shadow-inner">
               <div className="flex items-center justify-between text-[9px] text-emerald-400/70 mb-0.5">
-                <span>PCF8574 I2C LCD</span>
-                <span>0x27</span>
+                <span>16×2 PCF8574 I2C LCD</span>
+                <span>0x27 • G21/22</span>
               </div>
               <div className="tracking-wider">{stage.lcdLine1}</div>
               <div className="tracking-wider text-emerald-200">{stage.lcdLine2}</div>
@@ -364,11 +366,11 @@ export default function HeroBookGraphic({ telemetry }) {
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
           <span className="inline-flex items-center gap-1.5">
             <Cpu className="h-3.5 w-3.5 text-cyan-300" />
-            FreeRTOS Dual-Core (Core 1 Poll • Core 0 Sync)
+            FreeRTOS AMP (Core 1 UI • Core 0 Sync)
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <BookOpen className="h-3.5 w-3.5 text-emerald-300" />
-            {telemetry?.totalBooks ?? 0} Live Tags Indexed
+            <Volume2 className="h-3.5 w-3.5 text-emerald-300" />
+            G25/G26 LEDs • G27 Buzzer • {telemetry?.totalBooks ?? 0} Tags
           </span>
         </div>
       </div>

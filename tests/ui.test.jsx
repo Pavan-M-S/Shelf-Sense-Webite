@@ -195,7 +195,8 @@ describe('UI Components & Pages SSR Smoke Checks', () => {
     expect(navHtml).toContain('Admin Access');
 
     const heroHtml = renderToStaticMarkup(<HeroBookGraphic telemetry={MOCK_TELEMETRY} />);
-    expect(heroHtml).toContain('MFRC522');
+    expect(heroHtml).toContain('RC522');
+    expect(heroHtml).toContain('WS2812B');
 
     const rackHtml = renderToStaticMarkup(
       <SmartRackVisualizer rackGroups={MOCK_TELEMETRY.rackGroups} />
