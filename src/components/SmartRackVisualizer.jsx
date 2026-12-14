@@ -6,7 +6,7 @@ import { BookMarked, CheckCircle2, Layers, Lock, ShieldAlert, Unlock } from 'luc
  * Groups registered books dynamically by `rack` and `shelf` from Firestore `book_names`
  * and lets visitors inspect RFID coordinates & simulate a visual-only 90° target unlock.
  */
-export default function SmartRackVisualizer({ rackGroups = [], loading = false }) {
+export default function SmartRackVisualizer({ rackGroups = [], loading = false, error = null }) {
   const [selectedRack, setSelectedRack] = useState('all');
   const [selectedBook, setSelectedBook] = useState(null);
   const [previewUnlockedSlot, setPreviewUnlockedSlot] = useState(null);
@@ -125,7 +125,14 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false }
       )}
 
       {/* Rack Grid */}
-      {visibleRacks.length === 0 ? (
+      {error ? (
+        <div className="rounded-2xl border border-rose-400/35 bg-rose-500/10 p-6 text-center space-y-1.5">
+          <p className="text-sm font-semibold text-rose-200">
+            Unable to load <code className="font-mono">book_names</code> from Cloud Firestore
+          </p>
+          <p className="font-mono text-xs text-rose-300/90">{error}</p>
+        </div>
+      ) : visibleRacks.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-white/15 bg-black/25 p-10 text-center">
           <p className="text-sm font-medium text-slate-300">
             No registered books found in Firestore <code className="font-mono text-cyan-300">book_names</code>.

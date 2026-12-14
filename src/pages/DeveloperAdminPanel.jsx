@@ -417,6 +417,22 @@ export default function DeveloperAdminPanel({
         </div>
       </section>
 
+      {/* Firestore Error Alert */}
+      {(activeCollection?.error || telemetry.hasError) && (
+        <div className="rounded-2xl border border-rose-400/45 bg-rose-500/15 px-4 py-3 text-xs sm:text-sm text-rose-200 flex items-start gap-2.5">
+          <AlertTriangle className="h-4 w-4 shrink-0 text-rose-300 mt-0.5" />
+          <div>
+            <p className="font-semibold">
+              Firestore Error ({activeTab}): {activeCollection?.error || telemetry.errorMessage}
+            </p>
+            <p className="text-xs text-rose-100/80 mt-0.5">
+              Check Firebase Console → Firestore Database → Rules for project{' '}
+              <code className="font-mono text-white">{telemetry.projectId || 'shelf-sense-f86ba'}</code>.
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Live Toast Feedback */}
       {toast && (
         <div

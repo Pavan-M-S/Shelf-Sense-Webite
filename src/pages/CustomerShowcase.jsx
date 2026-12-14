@@ -677,6 +677,7 @@ export default function CustomerShowcase({
             <SmartRackVisualizer
               rackGroups={telemetry.rackGroups}
               loading={telemetry.isLoading}
+              error={collections[COLLECTION_NAMES.BOOKS]?.error}
             />
           </div>
         </div>
@@ -734,6 +735,19 @@ export default function CustomerShowcase({
             </div>
           </div>
 
+          {/* Firestore Error Banner (shown clearly if Security Rules block access) */}
+          {telemetry.hasError && (
+            <div className="rounded-2xl border border-rose-400/40 bg-rose-500/10 p-4 sm:p-5 space-y-2">
+              <div className="flex items-center gap-2 text-sm font-semibold text-rose-200">
+                <ShieldAlert className="h-4 w-4 shrink-0 text-rose-300" />
+                <span>Cloud Firestore Sync Blocked ({telemetry.errorMessage})</span>
+              </div>
+              <p className="text-xs sm:text-sm text-rose-100/85 leading-relaxed">
+                Your Firebase project (<code className="font-mono text-white">{telemetry.projectId || 'shelf-sense-f86ba'}</code>) rejected the read request—most commonly because 30-day Test Mode rules expired. Update <strong className="text-white">Firebase Console → Firestore Database → Rules</strong> to allow reads/writes for ShelfSense.
+              </p>
+            </div>
+          )}
+
           {/* Read-Only Tab Switcher */}
           <div className="reveal-on-scroll liquid-glass rounded-3xl p-4 sm:p-6 space-y-5">
             <div className="flex flex-wrap items-center gap-2 border-b border-white/10 pb-4">
@@ -772,6 +786,8 @@ export default function CustomerShowcase({
               emptyMessage={
                 !telemetry.isConfigured
                   ? 'Local secrets file not configured. Copy src/config/secrets.example.js to src/config/secrets.local.js to stream live Firestore records.'
+                  : collections[activeTab]?.error
+                  ? `Cloud Firestore error: ${collections[activeTab].error}`
                   : 'No records match your current search or filter criteria.'
               }
             />

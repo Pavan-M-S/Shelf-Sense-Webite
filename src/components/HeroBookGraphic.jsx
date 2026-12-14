@@ -58,11 +58,21 @@ export default function HeroBookGraphic({ telemetry }) {
 
   const stage = SIMULATION_STAGES[stageIndex];
   const latestLog = telemetry?.latestLog;
-  const targetRack = latestLog?.rack ?? 1;
-  const targetShelf = latestLog?.shelf ?? 1;
-  const sampleTitle =
-    latestLog?.bookTitle || 'Geronimo Stilton - A Fabumouse Vacation';
-  const sampleUid = latestLog?.bookUID || '53129DCD530001';
+  const hasLiveLog = Boolean(latestLog);
+  const targetRack = latestLog?.rack ?? '—';
+  const targetShelf = latestLog?.shelf ?? '—';
+  const sampleTitle = hasLiveLog
+    ? latestLog.bookTitle || 'Untitled Book'
+    : telemetry?.hasError
+    ? 'Firestore Read Blocked (Permission Denied)'
+    : telemetry?.isLoading
+    ? 'Syncing live Firestore stream...'
+    : 'No live scan logs recorded yet';
+  const sampleUid = hasLiveLog
+    ? latestLog.bookUID || latestLog.id
+    : telemetry?.hasError
+    ? 'CHECK RULES'
+    : 'AWAITING SCAN';
 
   return (
     <div className="relative w-full max-w-xl mx-auto">
