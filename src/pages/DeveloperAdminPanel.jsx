@@ -1,0 +1,834 @@
+import React, { useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  BookPlus,
+  Check,
+  CheckCircle2,
+  Cpu,
+  Database,
+  Eye,
+  LockOpen,
+  Plus,
+  ShieldCheck,
+  Terminal,
+  Trash2,
+  UserPlus,
+  X,
+} from 'lucide-react';
+import DataTable from '../components/DataTable.jsx';
+import RawDocDrawer from '../components/RawDocDrawer.jsx';
+import {
+  COLLECTION_COLUMNS,
+  COLLECTION_META,
+  COLLECTION_NAMES,
+  LIBRARY_EVENT_TYPES,
+} from '../core/schemas.js';
+
+const ADMIN_TABS = [
+  { id: COLLECTION_NAMES.BOOKS, label: 'Books', keyName: 'book_names' },
+  { id: COLLECTION_NAMES.STUDENTS, label: 'Students', keyName: 'student_names' },
+  { id: COLLECTION_NAMES.LIBRARY_LOGS, label: 'Library Logs', keyName: 'library_logs' },
+  { id: COLLECTION_NAMES.COMMANDS_LOG, label: 'Commands Log', keyName: 'commands-log' },
+];
+
+export default function DeveloperAdminPanel({
+  collections,
+  telemetry,
+  adminAuth,
+  actions,
+  onSwitchToCustomer,
+}) {
+  const [activeTab, setActiveTab] = useState(COLLECTION_NAMES.BOOKS);
+  const [inspectedDoc, setInspectedDoc] = useState(null);
+  const [toast, setToast] = useState(null);
+
+  // Add Book Form State
+  const [bookFormOpen, setBookFormOpen] = useState(false);
+  const [bookForm, setBookForm] = useState({
+    uid: '',
+    name: '',
+    rack: '1',
+    shelf: '1',
+    active: true,
+  });
+
+  // Add Student Form State
+  const [studentFormOpen, setStudentFormOpen] = useState(false);
+  const [studentForm, setStudentForm] = useState({
+    uid: '',
+    name: '',
+    active: true,
+  });
+
+  // Inline Edit State
+  const [editingRowId, setEditingRowId] = useState(null);
+  const [editDraft, setEditDraft] = useState({});
+
+  // Delete Confirmation Modal State
+  const [deleteTarget, setDeleteTarget] = useState(null); // { mode: 'single' | 'bulk', ids: string[], label: string }
+
+  const notify = (type, message) => {
+    setToast({ type, message, ts: Date.now() });
+    setTimeout(() => {
+      setToast((curr) => (curr && Date.now() - curr.ts >= 4200 ? null : curr));
+    }, 4300);
+  };
+
+  const activeCollection = collections[activeTab];
+  const rows = activeCollection?.data || [];
+  const columns = COLLECTION_COLUMNS[activeTab] || [];
+
+  const handleTabChange = (tabId) => {
+    setActiveTab(tabId);
+    setEditingRowId(null);
+    setEditDraft({});
+    setInspectedDoc(null);
+  };
+
+  // ---- Add Book ----
+  const handleCreateBook = async (e) => {
+    e.preventDefault();
+    try {
+      const createdId = await actions.createBook({
+        uid: bookForm.uid,
+        name: bookForm.name,
+        rack: Number(bookForm.rack),
+        shelf: Number(bookForm.shelf),
+        active: bookForm.active,
+      });
+      setBookForm({ uid: '', name: '', rack: '1', shelf: '1', active: true });
+      setBookFormOpen(false);
+      notify('success', `Added book "${createdId}" to Firestore book_names.`);
+    } catch (err) {
+      notify('error', err?.message || 'Failed to add book.');
+    }
+  };
+
+  // ---- Add Student ----
+  const handleCreateStudent = async (e) => {
+    e.preventDefault();
+    try {
+      const createdId = await actions.createStudent({
+        uid: studentForm.uid,
+        name: studentForm.name,
+        active: studentForm.active,
+      });
+      setStudentForm({ uid: '', name: '', active: true });
+      setStudentFormOpen(false);
+      notify('success', `Registered student card "${createdId}" in student_names.`);
+    } catch (err) {
+      notify('error', err?.message || 'Failed to add student.');
+    }
+  };
+
+  // ---- Inline Edit Start & Save ----
+  const handleStartEdit = (row) => {
+    setEditingRowId(row.id);
+    if (activeTab === COLLECTION_NAMES.BOOKS) {
+      setEditDraft({
+        name: row.name,
+        rack: String(row.rack ?? 1),
+        shelf: String(row.shelf ?? 1),
+        active: Boolean(row.active),
+      });
+    } else if (activeTab === COLLECTION_NAMES.STUDENTS) {
+      setEditDraft({
+        name: row.name,
+        active: Boolean(row.active),
+      });
+    } else if (activeTab === COLLECTION_NAMES.LIBRARY_LOGS) {
+      setEditDraft({
+        eventType: row.eventType,
+        statusNote: row.statusNote,
+      });
+    }
+  };
+
+  const handleSaveEdit = async (row) => {
+    try {
+      if (activeTab === COLLECTION_NAMES.BOOKS) {
+        await actions.updateBook(row.id, {
+          name: editDraft.name,
+          rack: Number(editDraft.rack),
+          shelf: Number(editDraft.shelf),
+          active: Boolean(editDraft.active),
+        });
+      } else if (activeTab === COLLECTION_NAMES.STUDENTS) {
+        await actions.updateStudent(row.id, {
+          name: editDraft.name,
+          active: Boolean(editDraft.active),
+        });
+      } else if (activeTab === COLLECTION_NAMES.LIBRARY_LOGS) {
+        await actions.updateLibraryLog(row.id, {
+          eventType: editDraft.eventType,
+          statusNote: editDraft.statusNote,
+        });
+      }
+      setEditingRowId(null);
+      setEditDraft({});
+      notify('success', `Updated document "${row.id}" in ${activeTab}.`);
+    } catch (err) {
+      notify('error', err?.message || 'Failed to save changes.');
+    }
+  };
+
+  // ---- One-Click Active Toggle ----
+  const handleToggleActive = async (row) => {
+    try {
+      if (activeTab === COLLECTION_NAMES.BOOKS) {
+        await actions.toggleBookActive(row.id, row.active);
+        notify('success', `Book "${row.id}" active set to ${!row.active}.`);
+      } else if (activeTab === COLLECTION_NAMES.STUDENTS) {
+        await actions.toggleStudentActive(row.id, row.active);
+        notify('success', `Student "${row.id}" active set to ${!row.active}.`);
+      }
+    } catch (err) {
+      notify('error', err?.message || 'Failed to toggle active state.');
+    }
+  };
+
+  // ---- Delete / Bulk Delete ----
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    try {
+      const { mode, ids } = deleteTarget;
+      if (activeTab === COLLECTION_NAMES.BOOKS) {
+        if (mode === 'single') await actions.deleteBook(ids[0]);
+        else await actions.bulkDeleteBooks(ids);
+      } else if (activeTab === COLLECTION_NAMES.STUDENTS) {
+        if (mode === 'single') await actions.deleteStudent(ids[0]);
+        else await actions.bulkDeleteStudents(ids);
+      } else if (activeTab === COLLECTION_NAMES.LIBRARY_LOGS) {
+        if (mode === 'single') await actions.deleteLibraryLog(ids[0]);
+        else await actions.bulkDeleteLibraryLogs(ids);
+      } else if (activeTab === COLLECTION_NAMES.COMMANDS_LOG) {
+        if (mode === 'single') await actions.deleteCommandLog(ids[0]);
+        else await actions.bulkDeleteCommandLogs(ids);
+      }
+
+      notify(
+        'success',
+        mode === 'single'
+          ? `Deleted "${ids[0]}" from ${activeTab}.`
+          : `Deleted ${ids.length} documents from ${activeTab}.`
+      );
+      setDeleteTarget(null);
+      if (editingRowId && ids.includes(editingRowId)) {
+        setEditingRowId(null);
+      }
+    } catch (err) {
+      notify('error', err?.message || 'Delete operation failed.');
+    }
+  };
+
+  // ---- Inline Edit Cell Renderer ----
+  const renderEditCells = (row, visibleColumns) => {
+    return (
+      <>
+        <td className="px-3 py-2.5 text-slate-500 font-mono text-[10px]">EDIT</td>
+        {visibleColumns.map((col) => {
+          if (col.key === 'id') {
+            return (
+              <td key={col.key} className="px-4 py-2.5 font-mono text-xs text-cyan-200">
+                {row.id}
+              </td>
+            );
+          }
+          if (activeTab === COLLECTION_NAMES.BOOKS && col.key === 'name') {
+            return (
+              <td key={col.key} className="px-4 py-2.5">
+                <input
+                  type="text"
+                  value={editDraft.name ?? ''}
+                  onChange={(e) => setEditDraft((d) => ({ ...d, name: e.target.value }))}
+                  className="w-full min-w-[180px] rounded-lg bg-black/60 border border-cyan-400/50 px-2.5 py-1 text-xs text-white focus:outline-none"
+                />
+              </td>
+            );
+          }
+          if (activeTab === COLLECTION_NAMES.BOOKS && (col.key === 'rack' || col.key === 'shelf')) {
+            return (
+              <td key={col.key} className="px-4 py-2.5">
+                <input
+                  type="number"
+                  min={1}
+                  max={999}
+                  value={editDraft[col.key] ?? 1}
+                  onChange={(e) => setEditDraft((d) => ({ ...d, [col.key]: e.target.value }))}
+                  className="w-20 rounded-lg bg-black/60 border border-cyan-400/50 px-2 py-1 font-mono text-xs text-white focus:outline-none"
+                />
+              </td>
+            );
+          }
+          if (activeTab === COLLECTION_NAMES.STUDENTS && col.key === 'name') {
+            return (
+              <td key={col.key} className="px-4 py-2.5">
+                <input
+                  type="text"
+                  value={editDraft.name ?? ''}
+                  onChange={(e) => setEditDraft((d) => ({ ...d, name: e.target.value }))}
+                  className="w-full min-w-[160px] rounded-lg bg-black/60 border border-cyan-400/50 px-2.5 py-1 text-xs text-white focus:outline-none"
+                />
+              </td>
+            );
+          }
+          if (col.key === 'active') {
+            return (
+              <td key={col.key} className="px-4 py-2.5">
+                <button
+                  type="button"
+                  onClick={() => setEditDraft((d) => ({ ...d, active: !d.active }))}
+                  className={`rounded-full px-3 py-1 font-mono text-[11px] font-semibold border ${
+                    editDraft.active
+                      ? 'bg-emerald-400/20 border-emerald-400/40 text-emerald-200'
+                      : 'bg-rose-500/20 border-rose-400/40 text-rose-200'
+                  }`}
+                >
+                  {editDraft.active ? 'true' : 'false'}
+                </button>
+              </td>
+            );
+          }
+          if (activeTab === COLLECTION_NAMES.LIBRARY_LOGS && col.key === 'eventType') {
+            return (
+              <td key={col.key} className="px-4 py-2.5">
+                <input
+                  type="text"
+                  list="library-event-types"
+                  value={editDraft.eventType ?? ''}
+                  onChange={(e) => setEditDraft((d) => ({ ...d, eventType: e.target.value }))}
+                  className="w-44 rounded-lg bg-black/60 border border-cyan-400/50 px-2.5 py-1 font-mono text-xs text-white focus:outline-none"
+                />
+                <datalist id="library-event-types">
+                  {LIBRARY_EVENT_TYPES.map((evt) => (
+                    <option key={evt} value={evt} />
+                  ))}
+                </datalist>
+              </td>
+            );
+          }
+          if (activeTab === COLLECTION_NAMES.LIBRARY_LOGS && col.key === 'statusNote') {
+            return (
+              <td key={col.key} className="px-4 py-2.5">
+                <input
+                  type="text"
+                  value={editDraft.statusNote ?? ''}
+                  onChange={(e) => setEditDraft((d) => ({ ...d, statusNote: e.target.value }))}
+                  className="w-full min-w-[220px] rounded-lg bg-black/60 border border-cyan-400/50 px-2.5 py-1 text-xs text-white focus:outline-none"
+                />
+              </td>
+            );
+          }
+          return (
+            <td key={col.key} className="px-4 py-2.5 font-mono text-xs text-slate-400">
+              {String(row[col.key] ?? '—')}
+            </td>
+          );
+        })}
+        <td className="px-4 py-2.5 text-right whitespace-nowrap">
+          <div className="inline-flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={adminAuth.mutationBusy}
+              onClick={() => handleSaveEdit(row)}
+              className="inline-flex items-center gap-1 rounded-lg bg-emerald-400/20 border border-emerald-400/40 px-2.5 py-1 text-xs font-semibold text-emerald-200 hover:bg-emerald-400/30 disabled:opacity-50"
+            >
+              <Check className="h-3.5 w-3.5" />
+              Save
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setEditingRowId(null);
+                setEditDraft({});
+              }}
+              className="inline-flex items-center gap-1 rounded-lg bg-white/10 border border-white/15 px-2.5 py-1 text-xs text-slate-200 hover:bg-white/15"
+            >
+              <X className="h-3.5 w-3.5" />
+              Cancel
+            </button>
+          </div>
+        </td>
+      </>
+    );
+  };
+
+  const defaultSort = useMemo(() => {
+    if (activeTab === COLLECTION_NAMES.LIBRARY_LOGS || activeTab === COLLECTION_NAMES.COMMANDS_LOG) {
+      return [{ key: 'timestamp', direction: 'desc' }];
+    }
+    if (activeTab === COLLECTION_NAMES.BOOKS) {
+      return [
+        { key: 'rack', direction: 'asc' },
+        { key: 'shelf', direction: 'asc' },
+      ];
+    }
+    return [{ key: 'name', direction: 'asc' }];
+  }, [activeTab]);
+
+  const activeMeta = COLLECTION_META[activeTab];
+
+  return (
+    <main className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 pt-6 pb-20 space-y-6">
+      {/* Top Admin Control Header Bar */}
+      <section className="liquid-glass rounded-3xl p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-400/15 border border-emerald-400/35 px-3 py-1 font-mono text-[11px] font-bold tracking-wider text-emerald-200">
+              <ShieldCheck className="h-3.5 w-3.5" />
+              ADMIN WRITE MODE UNLOCKED
+            </span>
+            <span className="font-mono text-[11px] text-slate-400">
+              Project: <strong className="text-cyan-200">{telemetry.projectId || 'shelf-sense-f86ba'}</strong> ({telemetry.region})
+            </span>
+            {adminAuth.expiresAt && (
+              <span className="font-mono text-[11px] text-slate-400">
+                • Expires {new Date(adminAuth.expiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              </span>
+            )}
+          </div>
+          <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">
+            ShelfSense Developer Control Panel
+          </h1>
+          <p className="text-xs sm:text-sm text-slate-300">
+            Real-time Cloud Firestore <code className="font-mono text-cyan-300">onSnapshot</code>{' '}
+            CRUD workspace across all four hardware &amp; library collections.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={onSwitchToCustomer}
+            className="liquid-glass-pill inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold text-white hover:bg-white/15 transition-colors"
+          >
+            <Eye className="h-4 w-4 text-cyan-300" />
+            <span>Switch to Customer View</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={adminAuth.lockAdmin}
+            className="inline-flex items-center gap-2 rounded-full bg-rose-500/20 border border-rose-400/40 px-4 py-2 text-xs font-semibold text-rose-200 hover:bg-rose-500/30 transition-colors"
+          >
+            <LockOpen className="h-4 w-4" />
+            <span>Lock Admin Session</span>
+          </button>
+        </div>
+      </section>
+
+      {/* Live Toast Feedback */}
+      {toast && (
+        <div
+          role="status"
+          className={`liquid-glass-strong rounded-2xl px-4 py-3 flex items-center justify-between gap-3 border ${
+            toast.type === 'success'
+              ? 'border-emerald-400/45 text-emerald-200'
+              : 'border-rose-400/45 text-rose-200'
+          }`}
+        >
+          <div className="flex items-center gap-2.5 text-xs sm:text-sm font-medium">
+            {toast.type === 'success' ? (
+              <CheckCircle2 className="h-4 w-4 text-emerald-300 shrink-0" />
+            ) : (
+              <AlertTriangle className="h-4 w-4 text-rose-300 shrink-0" />
+            )}
+            <span>{toast.message}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            className="text-slate-400 hover:text-white"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Collection Switcher Tabs with Live Document Badges */}
+      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        {ADMIN_TABS.map((tab) => {
+          const colState = collections[tab.id];
+          const count = colState?.data?.length ?? 0;
+          const active = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => handleTabChange(tab.id)}
+              className={`text-left rounded-2xl p-4 transition-all border ${
+                active
+                  ? 'liquid-glass border-cyan-300/55 shadow-cyan-pulse'
+                  : 'bg-white/[0.03] border-white/10 hover:bg-white/[0.06]'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono text-[11px] text-cyan-300">{tab.keyName}</span>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 font-mono text-xs font-bold ${
+                    active
+                      ? 'bg-cyan-400/20 text-cyan-200 border border-cyan-300/40'
+                      : 'bg-black/40 text-slate-300 border border-white/10'
+                  }`}
+                >
+                  {colState?.loading ? '…' : count}
+                </span>
+              </div>
+              <p className="mt-1.5 text-sm sm:text-base font-bold text-white">{tab.label}</p>
+            </button>
+          );
+        })}
+      </section>
+
+      {/* Main Collection Workspace Card */}
+      <section className="liquid-glass rounded-3xl p-5 sm:p-6 space-y-5">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-white/10 pb-4">
+          <div className="flex items-start gap-3">
+            <span className="mt-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-cyan-400/15 border border-cyan-300/30 text-cyan-300">
+              {activeTab === COLLECTION_NAMES.COMMANDS_LOG ? (
+                <Terminal className="h-5 w-5" />
+              ) : (
+                <Database className="h-5 w-5" />
+              )}
+            </span>
+            <div>
+              <h2 className="text-lg sm:text-xl font-bold text-white">
+                {activeMeta.title}{' '}
+                <code className="font-mono text-xs text-cyan-300 font-normal">
+                  ({activeTab})
+                </code>
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-400">{activeMeta.description}</p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {activeTab === COLLECTION_NAMES.BOOKS && (
+              <button
+                type="button"
+                onClick={() => setBookFormOpen((v) => !v)}
+                className="inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold text-slate-950 bg-gradient-to-r from-[#00f0ff] to-[#34d399] hover:brightness-110 transition-all shadow-cyan-pulse"
+              >
+                <BookPlus className="h-4 w-4" />
+                <span>{bookFormOpen ? 'Close Add Book' : 'Add Book'}</span>
+              </button>
+            )}
+
+            {activeTab === COLLECTION_NAMES.STUDENTS && (
+              <button
+                type="button"
+                onClick={() => setStudentFormOpen((v) => !v)}
+                className="inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold text-slate-950 bg-gradient-to-r from-[#00f0ff] to-[#34d399] hover:brightness-110 transition-all shadow-cyan-pulse"
+              >
+                <UserPlus className="h-4 w-4" />
+                <span>{studentFormOpen ? 'Close Add Student' : 'Add Student'}</span>
+              </button>
+            )}
+
+            {activeTab === COLLECTION_NAMES.COMMANDS_LOG && (
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.05] border border-white/15 px-3 py-1.5 font-mono text-[11px] text-emerald-300">
+                <Cpu className="h-3.5 w-3.5" />
+                <span>Click JSON on any row for Serial &amp; State Diff</span>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Add Book Drawer / Bar */}
+        {activeTab === COLLECTION_NAMES.BOOKS && bookFormOpen && (
+          <form
+            onSubmit={handleCreateBook}
+            className="rounded-2xl bg-black/45 border border-cyan-300/30 p-4 sm:p-5 space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <span className="font-mono text-xs font-semibold uppercase tracking-wider text-cyan-300">
+                Register New Book RFID Tag (`setDoc` by Hex UID)
+              </span>
+              <button
+                type="button"
+                onClick={() => setBookFormOpen(false)}
+                className="text-slate-400 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
+              <div className="lg:col-span-3">
+                <label className="block font-mono text-[10px] uppercase text-slate-400 mb-1">
+                  RFID Tag UID (Hex Doc ID)
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. 53129DCD530001"
+                  value={bookForm.uid}
+                  onChange={(e) =>
+                    setBookForm((f) => ({ ...f, uid: e.target.value.toUpperCase() }))
+                  }
+                  className="w-full rounded-xl bg-black/60 border border-white/15 px-3 py-2 font-mono text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-cyan-400"
+                />
+              </div>
+
+              <div className="lg:col-span-4">
+                <label className="block font-mono text-[10px] uppercase text-slate-400 mb-1">
+                  Book Title
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Geronimo Stilton - Fabumouse Vacation"
+                  value={bookForm.name}
+                  onChange={(e) => setBookForm((f) => ({ ...f, name: e.target.value }))}
+                  className="w-full rounded-xl bg-black/60 border border-white/15 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-cyan-400"
+                />
+              </div>
+
+              <div className="lg:col-span-1">
+                <label className="block font-mono text-[10px] uppercase text-slate-400 mb-1">
+                  Rack
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={999}
+                  required
+                  value={bookForm.rack}
+                  onChange={(e) => setBookForm((f) => ({ ...f, rack: e.target.value }))}
+                  className="w-full rounded-xl bg-black/60 border border-white/15 px-3 py-2 font-mono text-xs text-white focus:outline-none focus:border-cyan-400"
+                />
+              </div>
+
+              <div className="lg:col-span-1">
+                <label className="block font-mono text-[10px] uppercase text-slate-400 mb-1">
+                  Shelf
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={999}
+                  required
+                  value={bookForm.shelf}
+                  onChange={(e) => setBookForm((f) => ({ ...f, shelf: e.target.value }))}
+                  className="w-full rounded-xl bg-black/60 border border-white/15 px-3 py-2 font-mono text-xs text-white focus:outline-none focus:border-cyan-400"
+                />
+              </div>
+
+              <div className="lg:col-span-1">
+                <label className="block font-mono text-[10px] uppercase text-slate-400 mb-1">
+                  Active
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setBookForm((f) => ({ ...f, active: !f.active }))}
+                  className={`w-full rounded-xl px-3 py-2 font-mono text-xs font-semibold border ${
+                    bookForm.active
+                      ? 'bg-emerald-400/20 border-emerald-400/40 text-emerald-200'
+                      : 'bg-rose-500/20 border-rose-400/40 text-rose-200'
+                  }`}
+                >
+                  {bookForm.active ? 'true' : 'false'}
+                </button>
+              </div>
+
+              <div className="lg:col-span-2">
+                <button
+                  type="submit"
+                  disabled={adminAuth.mutationBusy}
+                  className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-cyan-400/25 border border-cyan-300/50 px-4 py-2 text-xs font-semibold text-cyan-100 hover:bg-cyan-400/35 disabled:opacity-50"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Save Book
+                </button>
+              </div>
+            </div>
+          </form>
+        )}
+
+        {/* Add Student Drawer / Bar */}
+        {activeTab === COLLECTION_NAMES.STUDENTS && studentFormOpen && (
+          <form
+            onSubmit={handleCreateStudent}
+            className="rounded-2xl bg-black/45 border border-cyan-300/30 p-4 sm:p-5 space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <span className="font-mono text-xs font-semibold uppercase tracking-wider text-cyan-300">
+                Register Student RFID Card (`setDoc` by Hex UID)
+              </span>
+              <button
+                type="button"
+                onClick={() => setStudentFormOpen(false)}
+                className="text-slate-400 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+              <div className="sm:col-span-4">
+                <label className="block font-mono text-[10px] uppercase text-slate-400 mb-1">
+                  Card UID (Hex Doc ID)
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. C94B8554"
+                  value={studentForm.uid}
+                  onChange={(e) =>
+                    setStudentForm((f) => ({ ...f, uid: e.target.value.toUpperCase() }))
+                  }
+                  className="w-full rounded-xl bg-black/60 border border-white/15 px-3 py-2 font-mono text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-cyan-400"
+                />
+              </div>
+
+              <div className="sm:col-span-4">
+                <label className="block font-mono text-[10px] uppercase text-slate-400 mb-1">
+                  Student Name
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. S.Abdul Rehan"
+                  value={studentForm.name}
+                  onChange={(e) => setStudentForm((f) => ({ ...f, name: e.target.value }))}
+                  className="w-full rounded-xl bg-black/60 border border-white/15 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-cyan-400"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block font-mono text-[10px] uppercase text-slate-400 mb-1">
+                  Authorized
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setStudentForm((f) => ({ ...f, active: !f.active }))}
+                  className={`w-full rounded-xl px-3 py-2 font-mono text-xs font-semibold border ${
+                    studentForm.active
+                      ? 'bg-emerald-400/20 border-emerald-400/40 text-emerald-200'
+                      : 'bg-rose-500/20 border-rose-400/40 text-rose-200'
+                  }`}
+                >
+                  {studentForm.active ? 'true' : 'false'}
+                </button>
+              </div>
+
+              <div className="sm:col-span-2">
+                <button
+                  type="submit"
+                  disabled={adminAuth.mutationBusy}
+                  className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-cyan-400/25 border border-cyan-300/50 px-4 py-2 text-xs font-semibold text-cyan-100 hover:bg-cyan-400/35 disabled:opacity-50"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Save Student
+                </button>
+              </div>
+            </div>
+          </form>
+        )}
+
+        {/* Universal Interactive Developer DataTable */}
+        <DataTable
+          collectionName={activeTab}
+          storageKey={`admin.${activeTab}`}
+          columns={columns}
+          rows={rows}
+          loading={activeCollection?.loading}
+          readOnly={false}
+          defaultSort={defaultSort}
+          editingRowId={editingRowId}
+          onStartEdit={
+            activeTab === COLLECTION_NAMES.COMMANDS_LOG ? undefined : handleStartEdit
+          }
+          onCancelEdit={() => {
+            setEditingRowId(null);
+            setEditDraft({});
+          }}
+          renderEditCells={renderEditCells}
+          onToggleActive={
+            activeTab === COLLECTION_NAMES.BOOKS ||
+            activeTab === COLLECTION_NAMES.STUDENTS
+              ? handleToggleActive
+              : undefined
+          }
+          onInspectRow={(row) => setInspectedDoc(row)}
+          onDeleteRow={(row) =>
+            setDeleteTarget({
+              mode: 'single',
+              ids: [row.id],
+              label: row.name || row.bookTitle || row.command || row.id,
+            })
+          }
+          onBulkDelete={(ids) =>
+            setDeleteTarget({
+              mode: 'bulk',
+              ids,
+              label: `${ids.length} selected documents`,
+            })
+          }
+          emptyMessage={`No documents found in Firestore "${activeTab}".`}
+        />
+      </section>
+
+      {/* Delete Confirmation Liquid Glass Modal */}
+      {deleteTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="liquid-glass-strong w-full max-w-md rounded-3xl p-6 space-y-4 border border-rose-400/35">
+            <div className="flex items-center gap-3 text-rose-200">
+              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-rose-500/20 border border-rose-400/35">
+                <Trash2 className="h-5 w-5" />
+              </div>
+              <div>
+                <p className="font-mono text-[10px] uppercase tracking-widest text-rose-300">
+                  Irreversible Firestore Write
+                </p>
+                <h3 className="text-lg font-bold text-white">
+                  Confirm {deleteTarget.mode === 'bulk' ? 'Bulk Deletion' : 'Document Deletion'}
+                </h3>
+              </div>
+            </div>
+
+            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+              You are about to permanently delete{' '}
+              <strong className="text-white">{deleteTarget.label}</strong> from collection{' '}
+              <code className="font-mono text-cyan-300">{activeTab}</code>.
+              {deleteTarget.mode === 'single' && (
+                <span className="block mt-1 font-mono text-xs text-slate-400">
+                  Doc ID: {deleteTarget.ids[0]}
+                </span>
+              )}
+            </p>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                className="rounded-full px-4 py-2 text-xs font-medium text-slate-300 hover:bg-white/10"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={adminAuth.mutationBusy}
+                onClick={handleConfirmDelete}
+                className="rounded-full bg-rose-500/80 hover:bg-rose-500 px-5 py-2 text-xs font-semibold text-white transition-colors disabled:opacity-50"
+              >
+                {adminAuth.mutationBusy ? 'Deleting...' : 'Delete Permanently'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Raw JSON & ESP32 Serial State Diff Inspector Drawer */}
+      <RawDocDrawer
+        doc={inspectedDoc}
+        collectionName={activeTab}
+        onClose={() => setInspectedDoc(null)}
+      />
+    </main>
+  );
+}

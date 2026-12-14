@@ -1,0 +1,203 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --zone-bg: #04080a;
+  --zone-aurora-a: rgba(0, 240, 255, 0.14);
+  --zone-aurora-b: rgba(52, 211, 153, 0.11);
+  --glass-bg-tint: rgba(0, 240, 255, 0.085);
+  --glass-accent-border: rgba(130, 248, 255, 0.22);
+  --glass-glow: rgba(0, 240, 255, 0.24);
+  --zone-grid-opacity: 0.03;
+  --zone-pcb-opacity: 0.02;
+  --parallax-x: 0px;
+}
+
+@layer base {
+  html {
+    background-color: #04080a;
+    color: #f1f5f9;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    overflow-x: hidden;
+    min-height: 100vh;
+  }
+
+  /* Custom subtle dark scrollbar */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: rgba(4, 8, 10, 0.85);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.22);
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(0, 240, 255, 0.45);
+  }
+}
+
+/* =========================================================================
+   Multi-Zone Dynamic Atmosphere Shell
+   ========================================================================= */
+.atmosphere-root {
+  background-color: var(--zone-bg);
+  transition: background-color 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.atmosphere-aurora-layer {
+  background:
+    radial-gradient(62% 48% at 16% 14%, var(--zone-aurora-a), transparent 72%),
+    radial-gradient(54% 46% at 86% 28%, var(--zone-aurora-b), transparent 74%);
+  transition: background 0.85s ease;
+}
+
+.atmosphere-blueprint-grid {
+  background-image:
+    linear-gradient(to right, rgba(125, 211, 252, 0.45) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(125, 211, 252, 0.45) 1px, transparent 1px);
+  background-size: 56px 56px;
+  opacity: var(--zone-grid-opacity);
+  transition: opacity 0.7s ease;
+}
+
+.atmosphere-pcb-pattern {
+  background-image:
+    radial-gradient(circle at 1px 1px, rgba(110, 231, 183, 0.55) 1.25px, transparent 0),
+    linear-gradient(135deg, rgba(99, 102, 241, 0.14) 25%, transparent 25%);
+  background-size: 36px 36px, 72px 72px;
+  opacity: var(--zone-pcb-opacity);
+  transition: opacity 0.7s ease;
+}
+
+.parallax-watermark {
+  transform: translate3d(var(--parallax-x, 0px), 0, 0);
+  will-change: transform;
+}
+
+/* =========================================================================
+   Apple iOS-Inspired Adaptive Liquid Glass Surface System
+   ========================================================================= */
+.liquid-glass {
+  position: relative;
+  backdrop-filter: blur(24px) saturate(185%);
+  -webkit-backdrop-filter: blur(24px) saturate(185%);
+  background: linear-gradient(
+    135deg,
+    var(--glass-bg-tint, rgba(255, 255, 255, 0.11)),
+    rgba(255, 255, 255, 0.03)
+  );
+  border: 1px solid var(--glass-accent-border, rgba(255, 255, 255, 0.18));
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.28),
+    0 20px 40px rgba(0, 0, 0, 0.45),
+    0 0 36px -14px var(--glass-glow, transparent);
+  transition:
+    background 0.65s ease,
+    border-color 0.55s ease,
+    box-shadow 0.55s ease,
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.liquid-glass-interactive:hover {
+  border-color: rgba(165, 243, 252, 0.34);
+  transform: translate3d(0, -2px, 0);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.36),
+    0 24px 48px rgba(0, 0, 0, 0.55),
+    0 0 42px -10px var(--glass-glow, rgba(0, 240, 255, 0.32));
+}
+
+.liquid-glass-strong {
+  position: relative;
+  backdrop-filter: blur(28px) saturate(195%);
+  -webkit-backdrop-filter: blur(28px) saturate(195%);
+  background: linear-gradient(
+    145deg,
+    rgba(9, 17, 26, 0.84),
+    rgba(5, 11, 16, 0.74)
+  ),
+  linear-gradient(
+    135deg,
+    var(--glass-bg-tint, rgba(255, 255, 255, 0.08)),
+    rgba(255, 255, 255, 0.02)
+  );
+  border: 1px solid var(--glass-accent-border, rgba(255, 255, 255, 0.18));
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.26),
+    0 20px 48px rgba(0, 0, 0, 0.58),
+    0 0 40px -16px var(--glass-glow, transparent);
+  transition:
+    border-color 0.55s ease,
+    box-shadow 0.55s ease,
+    background 0.65s ease;
+}
+
+.liquid-glass-pill {
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.12),
+    rgba(255, 255, 255, 0.03)
+  );
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.28),
+    0 8px 20px rgba(0, 0, 0, 0.32);
+}
+
+/* =========================================================================
+   60fps Scroll-Triggered Reveal & Book Spine Animations
+   ========================================================================= */
+.reveal-on-scroll {
+  opacity: 0;
+  transform: translate3d(0, 22px, 0);
+  transition:
+    opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+
+.reveal-on-scroll.is-visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+@keyframes floatSpine {
+  0%, 100% {
+    transform: translate3d(0, 0px, 0) scaleY(1);
+    opacity: 0.45;
+  }
+  50% {
+    transform: translate3d(0, -14px, 0) scaleY(1.08);
+    opacity: 0.85;
+  }
+}
+
+.spine-light-bar {
+  animation: floatSpine 6.5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .reveal-on-scroll,
+  .liquid-glass,
+  .atmosphere-root,
+  .spine-light-bar,
+  .parallax-watermark {
+    transition: none !important;
+    animation: none !important;
+    transform: none !important;
+    opacity: 1 !important;
+  }
+}

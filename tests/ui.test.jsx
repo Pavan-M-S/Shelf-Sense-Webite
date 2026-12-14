@@ -1,0 +1,229 @@
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import DataTable from '../src/components/DataTable.jsx';
+import HeroBookGraphic from '../src/components/HeroBookGraphic.jsx';
+import Navbar from '../src/components/Navbar.jsx';
+import PasscodeModal from '../src/components/PasscodeModal.jsx';
+import RawDocDrawer from '../src/components/RawDocDrawer.jsx';
+import SmartRackVisualizer from '../src/components/SmartRackVisualizer.jsx';
+import { COLLECTION_COLUMNS, COLLECTION_NAMES } from '../src/core/schemas.js';
+import CustomerShowcase from '../src/pages/CustomerShowcase.jsx';
+import DeveloperAdminPanel from '../src/pages/DeveloperAdminPanel.jsx';
+
+const MOCK_BOOKS = [
+  {
+    id: '53129DCD530001',
+    active: true,
+    name: 'Geronimo Stilton - A Fabumouse Vacation for Geronimo',
+    rack: 1,
+    shelf: 1,
+  },
+  {
+    id: '53DD90CD530001',
+    active: false,
+    name: 'book8',
+    rack: 1,
+    shelf: 2,
+  },
+];
+
+const MOCK_STUDENTS = [
+  { id: 'C94B8554', active: true, name: 'S.Abdul Rehan' },
+  { id: '37E09604', active: false, name: 'Shivank' },
+];
+
+const MOCK_LOGS = [
+  {
+    id: '2026-11-10_100908',
+    bookTitle: 'Geronimo Stilton - A Fabumouse Vacation for Geronimo',
+    bookUID: 'F10F7E05',
+    eventType: 'BOOK_PROCESSED',
+    loginTime: '2026-11-10 10:09:05',
+    rack: 1,
+    shelf: 1,
+    statusNote: 'Student authenticated & book mapped to Shelf 1, Rack 1',
+    studentName: 'S.Abdul Rehan',
+    studentUID: 'C94B8554',
+    timestamp: '2026-11-10 10:09:08',
+  },
+];
+
+const MOCK_COMMANDS = [
+  {
+    id: '2026-11-09_230617',
+    actionSummary: 'Unrecognized command received in Serial CLI.',
+    command: 'all',
+    docId: '2026-11-09_230617',
+    executionStatus: 'UNKNOWN_COMMAND',
+    freeHeapAfter: 157760,
+    freeHeapBefore: 158548,
+    heapDelta: -788,
+    serialOutput: 'CLI> all\n[ERR] UNKNOWN_COMMAND',
+    stateAfter: '{"mode":"NORMAL_STANDBY"}',
+    stateBefore: '{"mode":"NORMAL_STANDBY"}',
+    systemMode: 'NORMAL_STANDBY',
+    timestamp: '2026-11-09 23:06:17',
+  },
+];
+
+const MOCK_COLLECTIONS = {
+  [COLLECTION_NAMES.BOOKS]: { data: MOCK_BOOKS, loading: false, error: null },
+  [COLLECTION_NAMES.STUDENTS]: { data: MOCK_STUDENTS, loading: false, error: null },
+  [COLLECTION_NAMES.LIBRARY_LOGS]: { data: MOCK_LOGS, loading: false, error: null },
+  [COLLECTION_NAMES.COMMANDS_LOG]: { data: MOCK_COMMANDS, loading: false, error: null },
+};
+
+const MOCK_TELEMETRY = {
+  totalBooks: 2,
+  activeBooks: 1,
+  unavailableBooks: 1,
+  activeRatio: 0.5,
+  totalStudents: 2,
+  activeStudents: 1,
+  totalLibraryLogs: 1,
+  totalCommandLogs: 1,
+  securityAlertCount: 0,
+  latestLog: MOCK_LOGS[0],
+  rackGroups: [
+    {
+      rack: 1,
+      shelves: [
+        { shelf: 1, books: [MOCK_BOOKS[0]] },
+        { shelf: 2, books: [MOCK_BOOKS[1]] },
+      ],
+    },
+  ],
+  isConfigured: true,
+  isLoading: false,
+  isConnected: true,
+  fromCache: false,
+  hasError: false,
+  projectId: 'shelf-sense-f86ba',
+  region: 'eur3',
+  lastSyncedAt: 1700000000000,
+};
+
+describe('UI Components & Pages SSR Smoke Checks', () => {
+  it('renders CustomerShowcase strictly read-only with authentic metadata', () => {
+    const html = renderToStaticMarkup(
+      <CustomerShowcase
+        collections={MOCK_COLLECTIONS}
+        telemetry={MOCK_TELEMETRY}
+        registerSection={() => () => {}}
+      />
+    );
+
+    expect(html).toContain('Eliminate Misplaced');
+    expect(html).toContain('Epic Crafterz');
+    expect(html).toContain('M.A. Pavan');
+    expect(html).toContain('S. Abdul Rehan');
+    expect(html).toContain('T26839871');
+    expect(html).toContain('SDG 4');
+    expect(html).toContain('Geronimo Stilton');
+
+    // Strictly zero admin write controls in Customer View
+    expect(html).not.toContain('Bulk Delete');
+    expect(html).not.toContain('Add Book');
+    expect(html).not.toContain('Add Student');
+    expect(html).not.toContain('ADMIN WRITE MODE UNLOCKED');
+  });
+
+  it('masks student card UIDs in public read-only DataTable & RawDocDrawer', () => {
+    const tableHtml = renderToStaticMarkup(
+      <DataTable
+        collectionName={COLLECTION_NAMES.STUDENTS}
+        columns={COLLECTION_COLUMNS[COLLECTION_NAMES.STUDENTS]}
+        rows={MOCK_STUDENTS}
+        readOnly
+        maskUidKeys={['id']}
+      />
+    );
+    expect(tableHtml).toContain('C9••••54');
+    expect(tableHtml).not.toContain('C94B8554');
+
+    const drawerHtml = renderToStaticMarkup(
+      <RawDocDrawer
+        doc={MOCK_STUDENTS[0]}
+        collectionName={COLLECTION_NAMES.STUDENTS}
+        maskUidKeys={['id']}
+        onClose={() => {}}
+      />
+    );
+    expect(drawerHtml).toContain('C9••••54');
+    expect(drawerHtml).not.toContain('C94B8554');
+  });
+
+  it('renders DeveloperAdminPanel with full CRUD controls & telemetry inspector', () => {
+    const adminHtml = renderToStaticMarkup(
+      <DeveloperAdminPanel
+        collections={MOCK_COLLECTIONS}
+        telemetry={MOCK_TELEMETRY}
+        adminAuth={{
+          configured: true,
+          isUnlocked: true,
+          mutationBusy: false,
+          expiresAt: Date.now() + 3600_000,
+          lockAdmin: () => {},
+        }}
+        actions={{}}
+        onSwitchToCustomer={() => {}}
+      />
+    );
+
+    expect(adminHtml).toContain('ADMIN WRITE MODE UNLOCKED');
+    expect(adminHtml).toContain('Add Book');
+    expect(adminHtml).toContain('book_names');
+    expect(adminHtml).toContain('student_names');
+    expect(adminHtml).toContain('library_logs');
+    expect(adminHtml).toContain('commands-log');
+    expect(adminHtml).toContain('53129DCD530001');
+  });
+
+  it('renders Navbar, HeroBookGraphic, SmartRackVisualizer, PasscodeModal & Command RawDocDrawer cleanly', () => {
+    const navHtml = renderToStaticMarkup(
+      <Navbar
+        mode="customer"
+        onNavigateMode={() => {}}
+        onOpenPasscodeModal={() => {}}
+        onLockAdmin={() => {}}
+        isAdminUnlocked={false}
+        telemetry={MOCK_TELEMETRY}
+      />
+    );
+    expect(navHtml).toContain('LIVE • eur3');
+    expect(navHtml).toContain('Admin Access');
+
+    const heroHtml = renderToStaticMarkup(<HeroBookGraphic telemetry={MOCK_TELEMETRY} />);
+    expect(heroHtml).toContain('MFRC522');
+
+    const rackHtml = renderToStaticMarkup(
+      <SmartRackVisualizer rackGroups={MOCK_TELEMETRY.rackGroups} />
+    );
+    expect(rackHtml).toContain('Physical Rack 1');
+    expect(rackHtml).toContain('Shelf 1');
+
+    const modalHtml = renderToStaticMarkup(
+      <PasscodeModal
+        isOpen
+        onClose={() => {}}
+        onUnlock={() => ({ valid: false })}
+        adminConfigured={false}
+        sessionTimeoutMinutes={60}
+      />
+    );
+    expect(modalHtml).toContain('Local Secrets File Not Configured');
+
+    const cmdDrawerHtml = renderToStaticMarkup(
+      <RawDocDrawer
+        doc={MOCK_COMMANDS[0]}
+        collectionName={COLLECTION_NAMES.COMMANDS_LOG}
+        onClose={() => {}}
+      />
+    );
+    expect(cmdDrawerHtml).toContain('-788 B');
+    expect(cmdDrawerHtml).toContain('stateBefore');
+    expect(cmdDrawerHtml).toContain('stateAfter');
+    expect(cmdDrawerHtml).toContain('[ERR] UNKNOWN_COMMAND');
+  });
+});

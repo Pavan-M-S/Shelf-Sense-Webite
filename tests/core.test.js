@@ -1,0 +1,256 @@
+import { describe, expect, it } from 'vitest';
+import {
+  clearAdminSession,
+  createAdminSession,
+  getAdminAuthStatus,
+  readAdminSession,
+  verifyAdminPasscode,
+} from '../src/core/authGuard.js';
+import {
+  COLLECTION_NAMES,
+  computeHeapDelta,
+  formatHeapDelta,
+  maskUid,
+  normalizeDocument,
+  normalizeUid,
+  toFirestoreSerializableDoc,
+  validateBookInput,
+  validateHexUid,
+  validateLibraryLogUpdate,
+  validateStudentInput,
+} from '../src/core/schemas.js';
+import {
+  buildCsvContent,
+  buildJsonContent,
+  processTableRows,
+  toggleSortRule,
+} from '../src/core/tableEngine.js';
+
+describe('authGuard (pure passcode & session engine)', () => {
+  const testConfig = { passcode: 'TEST_PASS_1234', sessionTimeoutMinutes: 30 };
+
+  it('rejects unconfigured or placeholder secrets gracefully', () => {
+    const res = verifyAdminPasscode('anything', { passcode: 'CHANGE_ME_LOCAL_PASSCODE' });
+    expect(res.valid).toBe(false);
+    expect(res.configured).toBe(false);
+    expect(res.reason).toBe('LOCAL_SECRETS_MISSING');
+    expect(getAdminAuthStatus({ passcode: '' }).configured).toBe(false);
+  });
+
+  it('validates empty, incorrect, and matching passcodes', () => {
+    expect(verifyAdminPasscode('', testConfig)).toMatchObject({
+      valid: false,
+      configured: true,
+      reason: 'EMPTY_INPUT',
+    });
+
+    expect(verifyAdminPasscode('WRONG', testConfig)).toMatchObject({
+      valid: false,
+      configured: true,
+      reason: 'INVALID_PASSCODE',
+    });
+
+    expect(verifyAdminPasscode('TEST_PASS_1234', testConfig)).toMatchObject({
+      valid: true,
+      configured: true,
+      reason: 'AUTHENTICATED',
+      sessionTimeoutMinutes: 30,
+    });
+  });
+
+  it('persists, expires, and clears admin sessions via injected storage', () => {
+    const map = new Map();
+    const storage = {
+      getItem: (k) => (map.has(k) ? map.get(k) : null),
+      setItem: (k, v) => map.set(k, v),
+      removeItem: (k) => map.delete(k),
+    };
+
+    const start = 1_000_000;
+    const session = createAdminSession(10, storage, start);
+    expect(session.unlocked).toBe(true);
+
+    expect(readAdminSession(storage, start + 5 * 60_000)?.unlocked).toBe(true);
+    expect(readAdminSession(storage, start + 11 * 60_000)).toBeNull();
+
+    createAdminSession(10, storage, start);
+    clearAdminSession(storage);
+    expect(readAdminSession(storage, start + 1000)).toBeNull();
+  });
+});
+
+describe('schemas (exact Firestore normalization & validators)', () => {
+  it('normalizes and validates hexadecimal RFID UIDs', () => {
+    expect(normalizeUid(' 53:12-9dcd 530001 ')).toBe('53129DCD530001');
+    expect(validateHexUid('c94b8554')).toEqual({
+      valid: true,
+      value: 'C94B8554',
+      error: null,
+    });
+    expect(validateHexUid('XYZ123').valid).toBe(false);
+    expect(validateHexUid('AB').valid).toBe(false);
+  });
+
+  it('masks student card UIDs cleanly for public view', () => {
+    expect(maskUid('C94B8554')).toBe('C9••••54');
+    expect(maskUid('53129DCD530001')).toBe('5312••••0001');
+    expect(maskUid('')).toBe('—');
+  });
+
+  it('normalizes all 4 Firestore collections with exact fields', () => {
+    const book = normalizeDocument(COLLECTION_NAMES.BOOKS, '53129DCD530001', {
+      active: true,
+      name: 'Geronimo Stilton',
+      rack: 1,
+      shelf: 2,
+    });
+    expect(book).toEqual({
+      id: '53129DCD530001',
+      active: true,
+      name: 'Geronimo Stilton',
+      rack: 1,
+      shelf: 2,
+    });
+
+    const student = normalizeDocument(COLLECTION_NAMES.STUDENTS, 'C94B8554', {
+      active: true,
+      name: 'S.Abdul Rehan',
+    });
+    expect(student).toEqual({
+      id: 'C94B8554',
+      active: true,
+      name: 'S.Abdul Rehan',
+    });
+
+    const log = normalizeDocument(COLLECTION_NAMES.LIBRARY_LOGS, '2026-11-10_100908', {
+      bookTitle: 'Geronimo Stilton',
+      bookUID: 'F10F7E05',
+      eventType: 'BOOK_PROCESSED',
+      loginTime: '2026-11-10 10:09:05',
+      rack: 1,
+      shelf: 1,
+      statusNote: 'Student authenticated & book mapped to Shelf 1, Rack 1',
+      studentName: 'S.Abdul Rehan',
+      studentUID: 'C94B8554',
+      timestamp: '2026-11-10 10:09:08',
+    });
+    expect(log.eventType).toBe('BOOK_PROCESSED');
+    expect(log.rack).toBe(1);
+
+    const cmd = normalizeDocument(COLLECTION_NAMES.COMMANDS_LOG, '2026-11-09_230617', {
+      actionSummary: 'Unrecognized command received in Serial CLI.',
+      command: 'all',
+      docId: '2026-11-09_230617',
+      executionStatus: 'UNKNOWN_COMMAND',
+      freeHeapAfter: 157760,
+      freeHeapBefore: 158548,
+      serialOutput: 'ERR: UNKNOWN',
+      stateAfter: '{}',
+      stateBefore: '{}',
+      systemMode: 'NORMAL_STANDBY',
+      timestamp: '2026-11-09 23:06:17',
+    });
+    expect(cmd.heapDelta).toBe(-788);
+    expect(formatHeapDelta(cmd.heapDelta)).toBe('-788 B');
+    expect(computeHeapDelta(100, 150)).toBe(50);
+
+    const rawCmd = toFirestoreSerializableDoc(COLLECTION_NAMES.COMMANDS_LOG, cmd);
+    expect(rawCmd.heapDelta).toBeUndefined();
+    expect(rawCmd._docId).toBe('2026-11-09_230617');
+  });
+
+  it('validates CRUD payloads strictly', () => {
+    const validBook = validateBookInput({
+      uid: '53dd90cd530001',
+      name: '  Clean Architecture  ',
+      rack: 1,
+      shelf: 2,
+      active: true,
+    });
+    expect(validBook.ok).toBe(true);
+    expect(validBook.id).toBe('53DD90CD530001');
+    expect(validBook.payload).toEqual({
+      active: true,
+      name: 'Clean Architecture',
+      rack: 1,
+      shelf: 2,
+    });
+
+    const invalidBook = validateBookInput({ uid: 'bad!', name: '', rack: 0, shelf: -1 });
+    expect(invalidBook.ok).toBe(false);
+    expect(invalidBook.errors.uid).toBeTruthy();
+    expect(invalidBook.errors.name).toBeTruthy();
+    expect(invalidBook.errors.rack).toBeTruthy();
+    expect(invalidBook.errors.shelf).toBeTruthy();
+
+    expect(validateStudentInput({ uid: '37e09604', name: 'Shivank', active: true }).ok).toBe(true);
+    expect(validateLibraryLogUpdate({ eventType: '', statusNote: 'ok' }).ok).toBe(false);
+  });
+});
+
+describe('tableEngine (sorting, filtering, pagination, exports)', () => {
+  const sampleBooks = [
+    { id: '53129DCD530001', name: 'book10', rack: 1, shelf: 2, active: true },
+    { id: '53DD90CD530001', name: 'book2', rack: 1, shelf: 1, active: false },
+    { id: '53DE90CD530001', name: 'Algorithms', rack: 2, shelf: 1, active: true },
+  ];
+
+  it('cycles sort rules ASC -> DESC -> NONE and supports multi-column sorting', () => {
+    let rules = toggleSortRule([], 'name');
+    expect(rules).toEqual([{ key: 'name', direction: 'asc' }]);
+    rules = toggleSortRule(rules, 'name');
+    expect(rules).toEqual([{ key: 'name', direction: 'desc' }]);
+    rules = toggleSortRule(rules, 'name');
+    expect(rules).toEqual([]);
+
+    const multi = toggleSortRule([{ key: 'rack', direction: 'asc' }], 'shelf', true);
+    expect(multi).toEqual([
+      { key: 'rack', direction: 'asc' },
+      { key: 'shelf', direction: 'asc' },
+    ]);
+  });
+
+  it('filters, searches, sorts naturally, and paginates rows', () => {
+    const result = processTableRows(sampleBooks, {
+      collectionName: COLLECTION_NAMES.BOOKS,
+      filters: { active: 'true', rack: '1' },
+      sortRules: [{ key: 'name', direction: 'asc' }],
+      page: 1,
+      pageSize: 10,
+    });
+
+    expect(result.filteredCount).toBe(1);
+    expect(result.pageRows[0].id).toBe('53129DCD530001');
+    expect(result.facetOptions.racks).toEqual([1, 2]);
+    expect(result.facetOptions.shelves).toEqual([1, 2]);
+
+    const sortedNatural = processTableRows(sampleBooks, {
+      collectionName: COLLECTION_NAMES.BOOKS,
+      sortRules: [{ key: 'name', direction: 'asc' }],
+      page: 1,
+      pageSize: 2,
+    });
+    expect(sortedNatural.sortedRows.map((r) => r.name)).toEqual([
+      'Algorithms',
+      'book2',
+      'book10',
+    ]);
+    expect(sortedNatural.pageRows.length).toBe(2);
+    expect(sortedNatural.pageCount).toBe(2);
+  });
+
+  it('exports RFC-4180 CSV and JSON cleanly', () => {
+    const csv = buildCsvContent(
+      [{ id: 'ABC', name: 'Hello, "World"', rack: 1 }],
+      [
+        { key: 'id', label: 'UID' },
+        { key: 'name', label: 'Title' },
+        { key: 'rack', label: 'Rack' },
+      ]
+    );
+    expect(csv).toBe('UID,Title,Rack\nABC,"Hello, ""World""",1');
+
+    const json = buildJsonContent([{ id: 'ABC' }], false);
+    expect(json).toBe('[{"id":"ABC"}]');
+  });
+});

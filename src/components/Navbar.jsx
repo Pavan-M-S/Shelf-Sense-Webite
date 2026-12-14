@@ -1,0 +1,263 @@
+import React, { useState } from 'react';
+import {
+  Lock,
+  LockOpen,
+  Menu,
+  Radio,
+  ShieldCheck,
+  Terminal,
+  Eye,
+  X,
+} from 'lucide-react';
+
+const NAV_LINKS = [
+  { href: '#overview', label: 'Overview' },
+  { href: '#smart-rack', label: 'Smart Rack' },
+  { href: '#live-catalogue', label: 'Live Catalogue' },
+  { href: '#hardware', label: 'Hardware' },
+  { href: '#math-models', label: 'Math Models' },
+  { href: '#faq', label: 'FAQ' },
+];
+
+export default function Navbar({
+  mode,
+  onNavigateMode,
+  onOpenPasscodeModal,
+  onLockAdmin,
+  isAdminUnlocked,
+  telemetry,
+}) {
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const getConnectionBadge = () => {
+    if (!telemetry?.isConfigured) {
+      return {
+        label: 'LOCAL SETUP',
+        dotClass: 'bg-amber-400',
+        textClass: 'text-amber-200',
+        pulse: false,
+      };
+    }
+    if (telemetry?.hasError) {
+      return {
+        label: 'SYNC ERR',
+        dotClass: 'bg-rose-400',
+        textClass: 'text-rose-200',
+        pulse: false,
+      };
+    }
+    if (telemetry?.isLoading) {
+      return {
+        label: `SYNC • ${telemetry.region || 'eur3'}`,
+        dotClass: 'bg-cyan-400',
+        textClass: 'text-cyan-200',
+        pulse: true,
+      };
+    }
+    if (telemetry?.isConnected && telemetry?.fromCache) {
+      return {
+        label: `CACHED • ${telemetry.region || 'eur3'}`,
+        dotClass: 'bg-amber-400',
+        textClass: 'text-amber-200',
+        pulse: false,
+      };
+    }
+    return {
+      label: `LIVE • ${telemetry?.region || 'eur3'}`,
+      dotClass: 'bg-emerald-400',
+      textClass: 'text-emerald-200',
+      pulse: true,
+    };
+  };
+
+  const badge = getConnectionBadge();
+
+  return (
+    <header className="sticky top-0 z-40 px-3 sm:px-6 pt-3">
+      <nav
+        aria-label="Primary Navigation"
+        className="liquid-glass-strong mx-auto max-w-7xl rounded-2xl px-4 sm:px-5 py-2.5 flex items-center justify-between gap-3"
+      >
+        {/* Left: Glowing Book-RFID Brand Emblem */}
+        <a
+          href={mode === 'customer' ? '#top' : undefined}
+          onClick={(e) => {
+            if (mode === 'admin') {
+              e.preventDefault();
+              onNavigateMode('customer');
+            }
+          }}
+          className="flex items-center gap-3 group focus:outline-none"
+        >
+          <div className="relative flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-400/20 via-emerald-400/10 to-transparent border border-cyan-300/30 shadow-cyan-pulse">
+            <svg
+              viewBox="0 0 32 32"
+              className="h-6 w-6 text-cyan-300 transition-transform duration-300 group-hover:scale-105"
+              fill="none"
+              aria-hidden="true"
+            >
+              <path
+                d="M6.5 7.5C6.5 6.4 7.4 5.5 8.5 5.5H15C16.2 5.5 17 6.3 17 7.5V25C17 24.1 16.1 23.5 15 23.5H8.5C7.4 23.5 6.5 24.4 6.5 25.5V7.5Z"
+                stroke="currentColor"
+                strokeWidth="1.75"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M25.5 7.5C25.5 6.4 24.6 5.5 23.5 5.5H17C15.8 5.5 15 6.3 15 7.5V25C15 24.1 15.9 23.5 17 23.5H23.5C24.6 23.5 25.5 24.4 25.5 25.5V7.5Z"
+                stroke="currentColor"
+                strokeWidth="1.75"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M19.5 12.2C20.9 13.1 21.8 14.4 21.8 16C21.8 17.6 20.9 18.9 19.5 19.8"
+                stroke="#34d399"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+              />
+              <circle cx="19" cy="16" r="1.2" fill="#00f0ff" />
+            </svg>
+          </div>
+          <div className="leading-tight">
+            <div className="flex items-center gap-2">
+              <span className="font-bold tracking-tight text-white text-base sm:text-lg">
+                Shelf<span className="text-[#00f0ff]">Sense</span>
+              </span>
+              <span className="hidden md:inline-flex items-center rounded-md bg-white/5 border border-white/10 px-1.5 py-0.5 font-mono text-[10px] text-cyan-200/80">
+                13.56 MHz
+              </span>
+            </div>
+            <p className="hidden sm:block text-[11px] text-slate-400 tracking-wide">
+              Epic Crafterz • Smart Library Rack
+            </p>
+          </div>
+        </a>
+
+        {/* Center: Smooth-scroll section links (Customer) or Mode Status (Admin) */}
+        {mode === 'customer' ? (
+          <div className="hidden lg:flex items-center gap-1">
+            {NAV_LINKS.map((item) => (
+              <a
+                key={item.href}
+                href={item.href}
+                className="rounded-lg px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white hover:bg-white/[0.07] transition-colors"
+              >
+                {item.label}
+              </a>
+            ))}
+          </div>
+        ) : (
+          <div className="hidden md:flex items-center gap-2 rounded-full bg-emerald-500/10 border border-emerald-400/25 px-3.5 py-1.5">
+            <ShieldCheck className="h-4 w-4 text-emerald-300" />
+            <span className="font-mono text-xs font-semibold tracking-wider text-emerald-200">
+              ADMIN WRITE MODE UNLOCKED
+            </span>
+          </div>
+        )}
+
+        {/* Right: Live Firestore Status Pill + Admin Access / Mode Switcher */}
+        <div className="flex items-center gap-2 sm:gap-2.5">
+          <div
+            title={
+              telemetry?.lastSyncedAt
+                ? `Firestore ${telemetry.projectId || ''} (${telemetry.region}) — Last sync ${new Date(
+                    telemetry.lastSyncedAt
+                  ).toLocaleTimeString()}`
+                : 'Cloud Firestore Real-Time Stream'
+            }
+            className="hidden sm:inline-flex items-center gap-2 rounded-full bg-white/[0.05] border border-white/15 px-3 py-1.5"
+          >
+            <span className="relative flex h-2 w-2">
+              {badge.pulse && (
+                <span
+                  className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${badge.dotClass}`}
+                />
+              )}
+              <span className={`relative inline-flex rounded-full h-2 w-2 ${badge.dotClass}`} />
+            </span>
+            <Radio className="h-3 w-3 text-slate-400" />
+            <span className={`font-mono text-[11px] font-semibold tracking-wider ${badge.textClass}`}>
+              {badge.label}
+            </span>
+          </div>
+
+          {!isAdminUnlocked ? (
+            <button
+              type="button"
+              onClick={onOpenPasscodeModal}
+              className="inline-flex items-center gap-2 rounded-full px-3.5 sm:px-4 py-1.5 text-xs font-semibold text-slate-950 bg-gradient-to-r from-[#00f0ff] to-[#34d399] hover:brightness-110 active:scale-[0.98] transition-all shadow-cyan-pulse"
+            >
+              <Lock className="h-3.5 w-3.5" />
+              <span>Admin Access</span>
+            </button>
+          ) : (
+            <div className="flex items-center gap-2">
+              {mode === 'customer' ? (
+                <button
+                  type="button"
+                  onClick={() => onNavigateMode('admin')}
+                  className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold text-slate-950 bg-gradient-to-r from-[#34d399] to-[#00f0ff] hover:brightness-110 transition-all shadow-mint-pulse"
+                >
+                  <Terminal className="h-3.5 w-3.5" />
+                  <span>Admin Panel</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onNavigateMode('customer')}
+                  className="liquid-glass-pill inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold text-slate-100 hover:bg-white/15 transition-all"
+                >
+                  <Eye className="h-3.5 w-3.5 text-cyan-300" />
+                  <span className="hidden sm:inline">Customer View</span>
+                  <span className="sm:hidden">Public</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={onLockAdmin}
+                title="Lock Admin Session (Return to Read-Only)"
+                className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/15 border border-rose-400/30 px-3 py-1.5 text-xs font-medium text-rose-200 hover:bg-rose-500/25 transition-colors"
+              >
+                <LockOpen className="h-3.5 w-3.5" />
+                <span className="hidden md:inline">Lock</span>
+              </button>
+            </div>
+          )}
+
+          {mode === 'customer' && (
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              aria-label="Toggle navigation menu"
+              className="lg:hidden inline-flex items-center justify-center rounded-xl p-2 text-slate-300 hover:text-white hover:bg-white/10 transition-colors"
+            >
+              {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            </button>
+          )}
+        </div>
+      </nav>
+
+      {/* Mobile Nav Drawer */}
+      {mode === 'customer' && mobileMenuOpen && (
+        <div className="lg:hidden mx-auto max-w-7xl mt-2 liquid-glass-strong rounded-2xl p-3 flex flex-col gap-1">
+          <div className="flex items-center justify-between px-3 py-2 border-b border-white/10 mb-1">
+            <span className="font-mono text-[11px] text-slate-400">FIRESTORE STREAM</span>
+            <span className={`font-mono text-[11px] font-semibold ${badge.textClass}`}>
+              {badge.label}
+            </span>
+          </div>
+          {NAV_LINKS.map((item) => (
+            <a
+              key={item.href}
+              href={item.href}
+              onClick={() => setMobileMenuOpen(false)}
+              className="rounded-xl px-3 py-2 text-sm font-medium text-slate-200 hover:bg-white/10 transition-colors"
+            >
+              {item.label}
+            </a>
+          ))}
+        </div>
+      )}
+    </header>
+  );
+}
