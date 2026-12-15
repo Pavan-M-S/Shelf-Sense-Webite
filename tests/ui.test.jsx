@@ -192,6 +192,7 @@ describe('UI Components & Pages SSR Smoke Checks', () => {
       />
     );
     expect(navHtml).toContain('LIVE • eur3');
+    expect(navHtml).toContain('ONLINE');
     expect(navHtml).toContain('Admin Access');
 
     const heroHtml = renderToStaticMarkup(<HeroBookGraphic telemetry={MOCK_TELEMETRY} />);

@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  Clock,
   Lock,
   LockOpen,
   Menu,
@@ -7,6 +8,8 @@ import {
   ShieldCheck,
   Terminal,
   Eye,
+  Wifi,
+  WifiOff,
   X,
 } from 'lucide-react';
 
@@ -28,6 +31,44 @@ export default function Navbar({
   telemetry,
 }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [isOnline, setIsOnline] = useState(() =>
+    typeof navigator !== 'undefined' && typeof navigator.onLine === 'boolean'
+      ? navigator.onLine
+      : true
+  );
+  const [liveTime, setLiveTime] = useState(() =>
+    new Date().toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    })
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+
+    const timer = setInterval(() => {
+      setLiveTime(
+        new Date().toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+        })
+      );
+    }, 1000);
+
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+      clearInterval(timer);
+    };
+  }, []);
 
   const getConnectionBadge = () => {
     if (!telemetry?.isConfigured) {
@@ -154,8 +195,34 @@ export default function Navbar({
           </div>
         )}
 
-        {/* Right: Live Firestore Status Pill + Admin Access / Mode Switcher */}
-        <div className="flex items-center gap-2 sm:gap-2.5">
+        {/* Right: Online/Offline + Live Clock + Firestore Status Pill + Admin Access */}
+        <div className="flex items-center gap-2 shrink-0">
+          {/* Online / Offline & Live Time Pill */}
+          <div
+            title={isOnline ? 'Network Online • Live Local Time' : 'Network Offline • Local Time'}
+            className="hidden md:inline-flex items-center gap-2 rounded-full bg-white/[0.05] border border-white/15 px-3 py-1.5 whitespace-nowrap"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              {isOnline ? (
+                <Wifi className="h-3.5 w-3.5 text-emerald-300" />
+              ) : (
+                <WifiOff className="h-3.5 w-3.5 text-rose-400" />
+              )}
+              <span
+                className={`font-mono text-[10px] font-bold tracking-wider ${
+                  isOnline ? 'text-emerald-300' : 'text-rose-300'
+                }`}
+              >
+                {isOnline ? 'ONLINE' : 'OFFLINE'}
+              </span>
+            </span>
+            <span className="h-3 w-px bg-white/15" aria-hidden="true" />
+            <span className="inline-flex items-center gap-1 font-mono text-[11px] font-medium text-slate-200 tabular-nums">
+              <Clock className="h-3 w-3 text-cyan-300" />
+              {liveTime}
+            </span>
+          </div>
+
           <div
             title={
               telemetry?.lastSyncedAt
@@ -164,7 +231,7 @@ export default function Navbar({
                   ).toLocaleTimeString()}`
                 : 'Cloud Firestore Real-Time Stream'
             }
-            className="hidden sm:inline-flex items-center gap-2 rounded-full bg-white/[0.05] border border-white/15 px-3 py-1.5"
+            className="hidden sm:inline-flex items-center gap-2 rounded-full bg-white/[0.05] border border-white/15 px-3 py-1.5 whitespace-nowrap"
           >
             <span className="relative flex h-2 w-2">
               {badge.pulse && (
@@ -241,7 +308,9 @@ export default function Navbar({
       {mode === 'customer' && mobileMenuOpen && (
         <div className="pointer-events-auto lg:hidden mx-auto max-w-7xl mt-2 liquid-glass-strong rounded-2xl p-3 flex flex-col gap-1">
           <div className="flex items-center justify-between px-3 py-2 border-b border-white/10 mb-1">
-            <span className="font-mono text-[11px] text-slate-400">FIRESTORE STREAM</span>
+            <span className={`font-mono text-[11px] font-semibold ${isOnline ? 'text-emerald-300' : 'text-rose-300'}`}>
+              {isOnline ? 'ONLINE' : 'OFFLINE'} • {liveTime}
+            </span>
             <span className={`font-mono text-[11px] font-semibold ${badge.textClass}`}>
               {badge.label}
             </span>
