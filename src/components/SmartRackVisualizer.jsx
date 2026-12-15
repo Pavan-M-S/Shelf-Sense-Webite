@@ -179,7 +179,7 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false, 
                 </div>
 
                 {/* Bookshelf Cabinet Frame */}
-                <div className="rounded-2xl border-2 border-white/20 bg-[#050d14]/90 shadow-glass-lg overflow-hidden divide-y-2 divide-white/20">
+                <div className="shelf-cabinet rounded-2xl border-2 border-white/20 bg-[#050d14]/90 shadow-glass-lg overflow-hidden divide-y-2 divide-white/20">
                   {bottomUpShelves.map((shelfGroup) => {
                     const slotKey = `${rackGroup.rack}-${shelfGroup.shelf}`;
                     const isZoneLit = previewLitSlot === slotKey;
@@ -191,7 +191,7 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false, 
                         key={slotKey}
                         className={`relative px-3.5 sm:px-4 pt-5 pb-3 transition-all duration-300 ${
                           isZoneLit
-                            ? 'bg-gradient-to-b from-emerald-500/[0.13] via-emerald-500/[0.05] to-black/30'
+                            ? 'shelf-bay-lit'
                             : 'bg-gradient-to-b from-white/[0.03] to-black/25'
                         }`}
                       >
@@ -200,7 +200,7 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false, 
                           aria-hidden="true"
                           className={`absolute inset-x-3 top-1.5 h-1 rounded-full transition-all duration-300 ${
                             isZoneLit
-                              ? 'bg-gradient-to-r from-emerald-400 via-[#00f0ff] to-emerald-400 shadow-[0_0_14px_rgba(52,211,153,0.9)]'
+                              ? 'shelf-led-bar-lit'
                               : 'bg-white/[0.08]'
                           }`}
                         />
@@ -215,25 +215,25 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false, 
                                 type="button"
                                 onClick={() => handleSelectBook(book)}
                                 title={`${book.name} (${book.id})`}
-                                className={`group relative flex-1 min-w-0 max-w-[126px] h-[140px] sm:h-[148px] rounded-xl border text-left flex flex-col justify-between transition-all duration-200 hover:-translate-y-1.5 focus:outline-none ${
+                                className={`shelf-book-card group relative flex-1 min-w-0 max-w-[126px] h-[140px] sm:h-[148px] rounded-xl border text-left flex flex-col justify-between transition-all duration-200 hover:-translate-y-1.5 focus:outline-none ${
                                   isDense ? 'p-2' : 'p-2.5 sm:p-3'
                                 } ${
                                   isSelected
-                                    ? 'border-cyan-300 bg-gradient-to-b from-cyan-400/25 to-cyan-950/60 shadow-cyan-pulse -translate-y-1.5'
+                                    ? 'shelf-book-selected -translate-y-1.5'
                                     : book.active
-                                    ? 'border-emerald-400/35 bg-gradient-to-b from-emerald-500/15 to-[#061820]/90 hover:border-emerald-300/65'
-                                    : 'border-amber-400/35 bg-gradient-to-b from-amber-500/15 to-[#1a1109]/90 hover:border-amber-300/65'
+                                    ? 'shelf-book-available'
+                                    : 'shelf-book-unavailable'
                                 }`}
                               >
                                 {/* Left Book Binding Spine Accent */}
                                 <span
                                   aria-hidden="true"
-                                  className={`absolute inset-y-2 left-1.5 w-1 rounded-full ${
+                                  className={`shelf-book-spine absolute inset-y-2 left-1.5 w-1 rounded-full ${
                                     isSelected
-                                      ? 'bg-cyan-300'
+                                      ? 'shelf-spine-selected'
                                       : book.active
-                                      ? 'bg-emerald-400/75'
-                                      : 'bg-amber-400/75'
+                                      ? 'shelf-spine-available'
+                                      : 'shelf-spine-unavailable'
                                   }`}
                                 />
 

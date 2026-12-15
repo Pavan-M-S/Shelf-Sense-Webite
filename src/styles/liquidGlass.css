@@ -229,12 +229,101 @@
   ) !important;
 }
 
-.bg-gradient-to-r.from-\[\#00f0ff\] {
+.bg-gradient-to-r.from-\[\#00f0ff\],
+.bg-gradient-to-r.from-\[\#34d399\] {
   background-image: linear-gradient(
     135deg,
     var(--theme-accent, #00f0ff),
     var(--theme-accent-2, #34d399)
   ) !important;
+}
+
+/* =========================================================================
+   Theme-Adaptive Bookshelf & Book Card Styling (Dark & Light Modes)
+   ========================================================================= */
+.shelf-book-available {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--theme-accent-2, #34d399) 22%, rgba(7, 20, 29, 0.92)),
+    rgba(6, 17, 24, 0.96)
+  );
+  border-color: color-mix(in srgb, var(--theme-accent-2, #34d399) 42%, transparent);
+}
+.shelf-book-available:hover {
+  border-color: color-mix(in srgb, var(--theme-accent-2, #34d399) 75%, transparent);
+}
+
+.shelf-book-unavailable {
+  background: linear-gradient(
+    180deg,
+    rgba(245, 158, 11, 0.18),
+    rgba(26, 17, 9, 0.94)
+  );
+  border-color: rgba(251, 191, 36, 0.38);
+}
+
+.shelf-book-selected {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--theme-accent, #00f0ff) 32%, rgba(7, 20, 29, 0.9)),
+    color-mix(in srgb, var(--theme-accent-2, #34d399) 18%, rgba(6, 17, 24, 0.96))
+  );
+  border-color: var(--theme-accent, #00f0ff);
+  box-shadow: 0 0 26px -4px var(--glass-glow, rgba(0, 240, 255, 0.45));
+}
+
+.shelf-spine-available {
+  background-color: var(--theme-accent-2, #34d399);
+}
+.shelf-spine-unavailable {
+  background-color: #f59e0b;
+}
+.shelf-spine-selected {
+  background-color: var(--theme-accent, #00f0ff);
+}
+
+.shelf-bay-lit {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--theme-accent-2, #34d399) 16%, transparent),
+    color-mix(in srgb, var(--theme-accent, #00f0ff) 6%, transparent)
+  );
+}
+.shelf-led-bar-lit {
+  background-image: linear-gradient(
+    to right,
+    var(--theme-accent-2, #34d399),
+    var(--theme-accent, #00f0ff),
+    var(--theme-accent-2, #34d399)
+  );
+  box-shadow: 0 0 14px var(--theme-accent, #00f0ff);
+}
+
+html[data-theme-mode="light"] .shelf-book-available {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--theme-accent-2, #059669) 18%, #ffffff),
+    color-mix(in srgb, var(--theme-accent, #0284c7) 10%, #f8fafc)
+  );
+  border-color: color-mix(in srgb, var(--theme-accent-2, #059669) 40%, transparent);
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.06);
+}
+html[data-theme-mode="light"] .shelf-book-available:hover {
+  border-color: var(--theme-accent-2, #059669);
+}
+
+html[data-theme-mode="light"] .shelf-book-unavailable {
+  background: linear-gradient(180deg, rgba(254, 243, 199, 0.9), rgba(255, 251, 235, 0.95));
+  border-color: rgba(217, 119, 6, 0.42);
+}
+
+html[data-theme-mode="light"] .shelf-book-selected {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--theme-accent, #0284c7) 24%, #ffffff),
+    color-mix(in srgb, var(--theme-accent-2, #059669) 16%, #ffffff)
+  );
+  border-color: var(--theme-accent, #0284c7);
 }
 
 .bg-gradient-to-r.from-\[\#00f0ff\]\/25 {
@@ -302,7 +391,8 @@ html[data-theme-mode="light"] body {
   color: #0f172a;
 }
 
-html[data-theme-mode="light"] .bg-gradient-to-r.from-\[\#00f0ff\] {
+html[data-theme-mode="light"] .bg-gradient-to-r.from-\[\#00f0ff\],
+html[data-theme-mode="light"] .bg-gradient-to-r.from-\[\#34d399\] {
   color: #ffffff !important;
 }
 

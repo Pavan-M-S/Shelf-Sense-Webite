@@ -128,8 +128,8 @@ export default function HeroBookGraphic({ telemetry }) {
             >
               <defs>
                 <radialGradient id="rfidFieldGlow" cx="50%" cy="50%" r="50%">
-                  <stop offset="0%" stopColor="#00f0ff" stopOpacity="0.32" />
-                  <stop offset="65%" stopColor="#34d399" stopOpacity="0.1" />
+                  <stop offset="0%" stopColor="var(--theme-accent, #00f0ff)" stopOpacity="0.32" />
+                  <stop offset="65%" stopColor="var(--theme-accent-2, #34d399)" stopOpacity="0.1" />
                   <stop offset="100%" stopColor="#04080a" stopOpacity="0" />
                 </radialGradient>
                 <linearGradient id="bookCoverGrad" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -147,8 +147,8 @@ export default function HeroBookGraphic({ telemetry }) {
                 cy="110"
                 r="46"
                 fill="none"
-                stroke="#00f0ff"
-                strokeOpacity="0.45"
+                stroke="var(--theme-accent, #00f0ff)"
+                strokeOpacity="0.55"
                 strokeWidth="1.2"
                 strokeDasharray="4 4"
               />
@@ -157,8 +157,8 @@ export default function HeroBookGraphic({ telemetry }) {
                 cy="110"
                 r="68"
                 fill="none"
-                stroke="#34d399"
-                strokeOpacity="0.32"
+                stroke="var(--theme-accent-2, #34d399)"
+                strokeOpacity="0.4"
                 strokeWidth="1"
               />
               <circle
@@ -166,8 +166,8 @@ export default function HeroBookGraphic({ telemetry }) {
                 cy="110"
                 r="88"
                 fill="none"
-                stroke="#00f0ff"
-                strokeOpacity="0.2"
+                stroke="var(--theme-accent, #00f0ff)"
+                strokeOpacity="0.25"
                 strokeWidth="1"
                 className="animate-pulse-ring origin-center"
                 style={{ transformOrigin: '120px 110px' }}
@@ -181,7 +181,8 @@ export default function HeroBookGraphic({ telemetry }) {
                 height="48"
                 rx="10"
                 fill="#07141f"
-                stroke="rgba(0,240,255,0.4)"
+                stroke="var(--theme-accent, #00f0ff)"
+                strokeOpacity="0.45"
                 strokeWidth="1.4"
               />
               <rect
@@ -191,7 +192,8 @@ export default function HeroBookGraphic({ telemetry }) {
                 height="30"
                 rx="6"
                 fill="none"
-                stroke="rgba(52,211,153,0.45)"
+                stroke="var(--theme-accent-2, #34d399)"
+                strokeOpacity="0.5"
                 strokeWidth="1"
                 strokeDasharray="3 2"
               />
@@ -199,7 +201,7 @@ export default function HeroBookGraphic({ telemetry }) {
                 x="120"
                 y="172"
                 textAnchor="middle"
-                fill="#7dd3fc"
+                fill="var(--theme-accent-ink, #7dd3fc)"
                 fontSize="8.5"
                 fontFamily="JetBrains Mono, monospace"
                 letterSpacing="1.2"
@@ -224,10 +226,10 @@ export default function HeroBookGraphic({ telemetry }) {
                   height="88"
                   rx="10"
                   fill="url(#bookCoverGrad)"
-                  stroke={stage.id === 'SYNC' ? '#34d399' : '#00f0ff'}
+                  stroke={stage.id === 'SYNC' ? 'var(--theme-accent-2, #34d399)' : 'var(--theme-accent, #00f0ff)'}
                   strokeWidth="1.6"
                 />
-                <rect x="76" y="40" width="14" height="88" rx="4" fill="rgba(0,240,255,0.2)" />
+                <rect x="76" y="40" width="14" height="88" rx="4" fill="var(--theme-accent, #00f0ff)" fillOpacity="0.22" />
                 <line x1="100" y1="58" x2="148" y2="58" stroke="#e2e8f0" strokeOpacity="0.65" strokeWidth="2.5" strokeLinecap="round" />
                 <line x1="100" y1="68" x2="136" y2="68" stroke="#94a3b8" strokeOpacity="0.5" strokeWidth="2" strokeLinecap="round" />
 
@@ -238,15 +240,16 @@ export default function HeroBookGraphic({ telemetry }) {
                   width="42"
                   height="28"
                   rx="5"
-                  fill="rgba(0,240,255,0.08)"
-                  stroke="#34d399"
+                  fill="var(--theme-accent, #00f0ff)"
+                  fillOpacity="0.1"
+                  stroke="var(--theme-accent-2, #34d399)"
                   strokeWidth="1.2"
                 />
-                <circle cx="115" cy="98" r="3" fill="#00f0ff" />
+                <circle cx="115" cy="98" r="3" fill="var(--theme-accent, #00f0ff)" />
                 <path
                   d="M123 93C126 95.5 126 100.5 123 103M129 90C134 94 134 102 129 106"
                   fill="none"
-                  stroke="#34d399"
+                  stroke="var(--theme-accent-2, #34d399)"
                   strokeWidth="1.4"
                   strokeLinecap="round"
                 />
@@ -258,7 +261,7 @@ export default function HeroBookGraphic({ telemetry }) {
                 y1="134"
                 x2="176"
                 y2="134"
-                stroke="#00f0ff"
+                stroke="var(--theme-accent, #00f0ff)"
                 strokeWidth="1.5"
                 strokeOpacity="0.7"
                 className="animate-scan-sweep"

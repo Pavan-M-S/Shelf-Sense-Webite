@@ -165,31 +165,35 @@ export default function Navbar({
               <span className="font-bold tracking-tight text-white text-base">
                 Shelf<span className="text-[#00f0ff]">Sense</span>
               </span>
-              <span className="hidden 2xl:inline-flex items-center rounded-md bg-white/5 border border-white/10 px-1.5 py-0.5 font-mono text-[10px] text-cyan-200/80">
-                13.56 MHz
-              </span>
+              {!isAdminUnlocked && (
+                <span className="hidden 2xl:inline-flex items-center rounded-md bg-white/5 border border-white/10 px-1.5 py-0.5 font-mono text-[10px] text-cyan-200/80">
+                  13.56 MHz
+                </span>
+              )}
             </div>
-            <p className="hidden 2xl:block text-[10px] text-slate-400 tracking-wide">
-              Epic Crafterz • Smart Library
-            </p>
+            {!isAdminUnlocked && (
+              <p className="hidden 2xl:block text-[10px] text-slate-400 tracking-wide">
+                Epic Crafterz • Smart Library
+              </p>
+            )}
           </div>
         </a>
 
         {/* Center: Smooth-scroll section links (Customer) or Mode Status (Admin) */}
         {mode === 'customer' ? (
-          <div className="hidden lg:flex items-center gap-0.5 min-w-0">
+          <div className="hidden xl:flex items-center justify-center gap-0.5 min-w-0 flex-1 overflow-hidden">
             {NAV_LINKS.map((item) => (
               <a
                 key={item.href}
                 href={item.href}
-                className="rounded-lg px-2 py-1.5 text-xs font-medium text-slate-300 hover:text-white hover:bg-white/[0.07] transition-colors whitespace-nowrap"
+                className="rounded-lg px-2 py-1.5 text-xs font-medium text-slate-300 hover:text-white hover:bg-white/[0.07] transition-colors whitespace-nowrap shrink-0"
               >
                 {item.label}
               </a>
             ))}
           </div>
         ) : (
-          <div className="hidden md:flex items-center gap-2 rounded-full bg-emerald-500/10 border border-emerald-400/25 px-3 py-1 whitespace-nowrap">
+          <div className="hidden lg:flex items-center gap-2 rounded-full bg-emerald-500/10 border border-emerald-400/25 px-3 py-1 whitespace-nowrap">
             <ShieldCheck className="h-4 w-4 text-emerald-300" />
             <span className="font-mono text-xs font-semibold tracking-wider text-emerald-200">
               ADMIN WRITE MODE UNLOCKED
@@ -202,7 +206,7 @@ export default function Navbar({
           {/* Online / Offline & Live Time Pill */}
           <div
             title={isOnline ? 'Network Online • Live Local Time' : 'Network Offline • Local Time'}
-            className="hidden xl:inline-flex items-center gap-1.5 rounded-full bg-white/[0.05] border border-white/15 px-2.5 py-1 whitespace-nowrap"
+            className="hidden lg:inline-flex items-center gap-1.5 rounded-full bg-white/[0.05] border border-white/15 px-2.5 py-1 whitespace-nowrap"
           >
             <span className="inline-flex items-center gap-1">
               {isOnline ? (
@@ -312,7 +316,7 @@ export default function Navbar({
               type="button"
               onClick={() => setMobileMenuOpen((v) => !v)}
               aria-label="Toggle navigation menu"
-              className="lg:hidden inline-flex items-center justify-center rounded-xl p-2 text-slate-300 hover:text-white hover:bg-white/10 transition-colors"
+              className="xl:hidden inline-flex items-center justify-center rounded-xl p-2 text-slate-300 hover:text-white hover:bg-white/10 transition-colors"
             >
               {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </button>
@@ -322,7 +326,7 @@ export default function Navbar({
 
       {/* Mobile Nav Drawer */}
       {mode === 'customer' && mobileMenuOpen && (
-        <div className="pointer-events-auto lg:hidden mx-auto max-w-7xl mt-2 liquid-glass-strong rounded-2xl p-3 flex flex-col gap-1">
+        <div className="pointer-events-auto xl:hidden mx-auto max-w-7xl mt-2 liquid-glass-strong rounded-2xl p-3 flex flex-col gap-1">
           <div className="flex items-center justify-between px-3 py-2 border-b border-white/10 mb-1">
             <span className={`font-mono text-[11px] font-semibold ${isOnline ? 'text-emerald-300' : 'text-rose-300'}`}>
               {isOnline ? 'ONLINE' : 'OFFLINE'} • {liveTime}
