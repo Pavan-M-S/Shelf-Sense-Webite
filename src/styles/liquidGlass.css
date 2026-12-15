@@ -215,6 +215,11 @@
   color: var(--theme-accent-ink, #67f7ff) !important;
 }
 
+.text-emerald-300,
+.text-emerald-200 {
+  color: var(--theme-accent-2, #34d399) !important;
+}
+
 .hero-gradient-text {
   background-image: linear-gradient(
     to right,
@@ -232,16 +237,59 @@
   ) !important;
 }
 
+.bg-gradient-to-r.from-\[\#00f0ff\]\/25 {
+  background-image: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--theme-accent, #00f0ff) 25%, transparent),
+    color-mix(in srgb, var(--theme-accent-2, #34d399) 20%, transparent)
+  ) !important;
+}
+
+.bg-cyan-400\/10,
+.bg-cyan-400\/15,
+.bg-cyan-400\/20,
+.bg-cyan-400\/25,
+.bg-\[\#00f0ff\]\/20 {
+  background-color: color-mix(in srgb, var(--theme-accent, #00f0ff) 18%, transparent) !important;
+}
+
+.bg-emerald-400\/10,
+.bg-emerald-400\/15,
+.bg-emerald-400\/20 {
+  background-color: color-mix(in srgb, var(--theme-accent-2, #34d399) 16%, transparent) !important;
+}
+
+.bg-\[\#00f0ff\] {
+  background-color: var(--theme-accent, #00f0ff) !important;
+}
+
+.bg-emerald-400 {
+  background-color: var(--theme-accent-2, #34d399) !important;
+}
+
 .shadow-cyan-pulse {
   box-shadow: 0 0 28px -4px var(--glass-glow, rgba(0, 240, 255, 0.45)) !important;
+}
+
+.shadow-mint-pulse {
+  box-shadow: 0 0 24px -4px color-mix(in srgb, var(--theme-accent-2, #34d399) 42%, transparent) !important;
 }
 
 .border-cyan-300\/30,
 .border-cyan-300\/35,
 .border-cyan-300\/45,
 .border-cyan-300\/50,
-.border-cyan-300\/55 {
+.border-cyan-300\/55,
+.border-\[\#00f0ff\]\/50 {
   border-color: var(--glass-accent-border, rgba(130, 248, 255, 0.35)) !important;
+}
+
+.border-emerald-400\/25,
+.border-emerald-400\/30,
+.border-emerald-400\/35,
+.border-emerald-300\/40,
+.border-emerald-300\/50 {
+  border-color: color-mix(in srgb, var(--theme-accent-2, #34d399) 38%, transparent) !important;
 }
 
 /* =========================================================================
@@ -320,7 +368,7 @@ html[data-theme-mode="light"] .text-\[\#00f0ff\] {
 }
 html[data-theme-mode="light"] .text-emerald-200,
 html[data-theme-mode="light"] .text-emerald-300 {
-  color: #047857 !important;
+  color: color-mix(in srgb, var(--theme-accent-2, #047857) 82%, #000000) !important;
 }
 html[data-theme-mode="light"] .text-amber-200,
 html[data-theme-mode="light"] .text-amber-300 {
