@@ -201,8 +201,10 @@ describe('UI Components & Pages SSR Smoke Checks', () => {
     const rackHtml = renderToStaticMarkup(
       <SmartRackVisualizer rackGroups={MOCK_TELEMETRY.rackGroups} />
     );
-    expect(rackHtml).toContain('Physical Rack 1');
-    expect(rackHtml).toContain('Shelf 1');
+    expect(rackHtml).toContain('Rack 1');
+    expect(rackHtml).toContain('>Shelf 1<');
+    expect(rackHtml).toContain('>Shelf 2<');
+    expect(rackHtml.indexOf('>Shelf 2<')).toBeLessThan(rackHtml.indexOf('>Shelf 1<'));
 
     const modalHtml = renderToStaticMarkup(
       <PasscodeModal

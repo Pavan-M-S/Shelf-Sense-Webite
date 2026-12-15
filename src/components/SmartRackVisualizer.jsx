@@ -3,8 +3,9 @@ import { BookMarked, CheckCircle2, Layers, ShieldAlert, Sparkles } from 'lucide-
 
 /**
  * Interactive Visual Smart Rack Map (strictly read-only).
- * Groups registered books dynamically by `rack` and `shelf` from Firestore `book_names`
- * and lets visitors inspect RFID coordinates & preview WS2812B LED zone guidance.
+ * Renders physical library racks side-by-side with shelves stacked bottom-up
+ * (Shelf 1 at the bottom, Shelf 2+ above) and Firestore books standing upright
+ * on each shelf bay with interactive WS2812B LED strip zone preview.
  */
 export default function SmartRackVisualizer({ rackGroups = [], loading = false, error = null }) {
   const [selectedRack, setSelectedRack] = useState('all');
@@ -34,8 +35,8 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false, 
       <div className="liquid-glass rounded-3xl p-6 animate-pulse space-y-4">
         <div className="h-6 w-52 rounded-lg bg-white/10" />
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="h-44 rounded-2xl bg-white/5" />
-          <div className="h-44 rounded-2xl bg-white/5" />
+          <div className="h-72 rounded-2xl bg-white/5" />
+          <div className="h-72 rounded-2xl bg-white/5" />
         </div>
       </div>
     );
@@ -54,9 +55,7 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false, 
             Interactive Smart Rack &amp; Shelf Map
           </h3>
           <p className="text-xs sm:text-sm text-slate-400">
-            Click any book slot to verify its spatial hash{' '}
-            <code className="font-mono text-cyan-300">f(uid) → (Shelf, Rack)</code> and
-            preview its WS2812B shelf LED zone illumination.
+            Live physical bookshelf layout from Firestore <code className="font-mono text-cyan-300">book_names</code> (Shelf 1 at bottom, stacking upward). Click any upright book to preview its WS2812B LED zone.
           </p>
         </div>
 
@@ -102,13 +101,22 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false, 
                 <span className="font-mono text-[11px] rounded-md bg-white/10 px-2 py-0.5 text-cyan-200">
                   UID {selectedBook.id}
                 </span>
+                <span
+                  className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold ${
+                    selectedBook.active
+                      ? 'bg-emerald-400/15 text-emerald-300 border border-emerald-400/30'
+                      : 'bg-rose-500/15 text-amber-200 border border-amber-400/30'
+                  }`}
+                >
+                  {selectedBook.active ? 'Available' : 'Unavailable'}
+                </span>
               </div>
               <p className="mt-1 text-xs text-slate-300">
                 Mapped to{' '}
                 <span className="font-mono text-emerald-300">
                   Shelf {selectedBook.shelf} • Rack {selectedBook.rack}
                 </span>{' '}
-                — Illuminates the target 15-LED WS2812B zone on <span className="font-mono text-cyan-300">GPIO 13</span> and prints coordinates to the 16×2 I2C LCD.
+                — Illuminates the target 15-LED WS2812B zone on <span className="font-mono text-cyan-300">GPIO 13</span> and displays coordinates on the 16×2 I2C LCD.
               </p>
             </div>
           </div>
@@ -123,7 +131,7 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false, 
         </div>
       )}
 
-      {/* Rack Grid */}
+      {/* Physical Bookshelf Cabinets Grid */}
       {error ? (
         <div className="rounded-2xl border border-rose-400/35 bg-rose-500/10 p-6 text-center space-y-1.5">
           <p className="text-sm font-semibold text-rose-200">
@@ -141,114 +149,151 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false, 
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-          {visibleRacks.map((rackGroup) => (
-            <div
-              key={rackGroup.rack}
-              className="rounded-2xl bg-black/35 border border-white/12 p-4 sm:p-5 space-y-4"
-            >
-              <div className="flex items-center justify-between border-b border-white/10 pb-3">
-                <div className="flex items-center gap-2.5">
-                  <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-cyan-400/15 border border-cyan-300/30 font-mono text-xs font-bold text-cyan-300">
-                    R{rackGroup.rack}
-                  </span>
-                  <span className="font-semibold text-white text-sm">
-                    Physical Rack {rackGroup.rack}
+        <div
+          className={`grid grid-cols-1 gap-6 ${
+            visibleRacks.length === 1 ? 'max-w-2xl mx-auto' : 'lg:grid-cols-2'
+          }`}
+        >
+          {visibleRacks.map((rackGroup) => {
+            // Stack shelves bottom-up: highest shelf number on top, Shelf 1 at the bottom
+            const bottomUpShelves = [...rackGroup.shelves].sort(
+              (a, b) => Number(b.shelf) - Number(a.shelf)
+            );
+
+            return (
+              <div key={rackGroup.rack} className="space-y-2.5">
+                {/* Rack Title Above Cabinet */}
+                <div className="flex items-center justify-between px-1">
+                  <div className="flex items-center gap-2.5">
+                    <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-cyan-400/15 border border-cyan-300/30 font-mono text-xs font-bold text-cyan-300">
+                      R{rackGroup.rack}
+                    </span>
+                    <h4 className="font-bold text-white text-base tracking-tight">
+                      Rack {rackGroup.rack}
+                    </h4>
+                  </div>
+                  <span className="font-mono text-[11px] text-slate-400">
+                    {rackGroup.shelves.length}{' '}
+                    {rackGroup.shelves.length === 1 ? 'Shelf' : 'Shelves'}
                   </span>
                 </div>
-                <span className="font-mono text-[11px] text-slate-400">
-                  {rackGroup.shelves.length}{' '}
-                  {rackGroup.shelves.length === 1 ? 'Shelf' : 'Shelves'}
-                </span>
-              </div>
 
-              <div className="space-y-3">
-                {rackGroup.shelves.map((shelfGroup) => {
-                  const slotKey = `${rackGroup.rack}-${shelfGroup.shelf}`;
-                  const isZoneLit = previewLitSlot === slotKey;
+                {/* Bookshelf Cabinet Frame */}
+                <div className="rounded-2xl border-2 border-white/20 bg-[#050d14]/90 shadow-glass-lg overflow-hidden divide-y-2 divide-white/20">
+                  {bottomUpShelves.map((shelfGroup) => {
+                    const slotKey = `${rackGroup.rack}-${shelfGroup.shelf}`;
+                    const isZoneLit = previewLitSlot === slotKey;
 
-                  return (
-                    <div
-                      key={slotKey}
-                      className={`rounded-xl border p-3.5 transition-all duration-300 ${
-                        isZoneLit
-                          ? 'bg-emerald-500/[0.09] border-emerald-300/50 shadow-mint-pulse'
-                          : 'bg-white/[0.025] border-white/10'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2 mb-3">
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono text-xs font-semibold text-slate-200">
-                            Shelf {shelfGroup.shelf}
-                          </span>
-                          <span className="font-mono text-[10px] text-slate-500">
-                            ({shelfGroup.books.length}{' '}
-                            {shelfGroup.books.length === 1 ? 'book' : 'books'})
+                    return (
+                      <div
+                        key={slotKey}
+                        className={`relative px-4 pt-5 pb-3 transition-all duration-300 ${
+                          isZoneLit
+                            ? 'bg-gradient-to-b from-emerald-500/[0.13] via-emerald-500/[0.05] to-black/30'
+                            : 'bg-gradient-to-b from-white/[0.03] to-black/25'
+                        }`}
+                      >
+                        {/* WS2812B LED Strip Bar along top inner shelf lip */}
+                        <div
+                          aria-hidden="true"
+                          className={`absolute inset-x-3 top-1.5 h-1 rounded-full transition-all duration-300 ${
+                            isZoneLit
+                              ? 'bg-gradient-to-r from-emerald-400 via-[#00f0ff] to-emerald-400 shadow-[0_0_14px_rgba(52,211,153,0.9)]'
+                              : 'bg-white/[0.08]'
+                          }`}
+                        />
+
+                        {/* Upright Books Standing Side-by-Side on Shelf */}
+                        <div className="min-h-[152px] flex flex-wrap items-end gap-3 pt-2 pb-3">
+                          {shelfGroup.books.map((book) => {
+                            const isSelected = selectedBook?.id === book.id;
+                            return (
+                              <button
+                                key={book.id}
+                                type="button"
+                                onClick={() => handleSelectBook(book)}
+                                title={`${book.name} (${book.id})`}
+                                className={`group relative w-[84px] sm:w-[92px] h-[138px] sm:h-[146px] rounded-lg border text-left flex flex-col justify-between p-2.5 transition-all duration-200 hover:-translate-y-1.5 focus:outline-none ${
+                                  isSelected
+                                    ? 'border-cyan-300 bg-gradient-to-b from-cyan-400/25 to-cyan-950/60 shadow-cyan-pulse -translate-y-1.5'
+                                    : book.active
+                                    ? 'border-emerald-400/35 bg-gradient-to-b from-emerald-500/15 to-[#061820]/90 hover:border-emerald-300/65'
+                                    : 'border-amber-400/35 bg-gradient-to-b from-amber-500/15 to-[#1a1109]/90 hover:border-amber-300/65'
+                                }`}
+                              >
+                                {/* Left Book Binding Spine Accent */}
+                                <span
+                                  aria-hidden="true"
+                                  className={`absolute inset-y-1.5 left-1 w-1 rounded-full ${
+                                    isSelected
+                                      ? 'bg-cyan-300'
+                                      : book.active
+                                      ? 'bg-emerald-400/75'
+                                      : 'bg-amber-400/75'
+                                  }`}
+                                />
+
+                                {/* Top Status Icon */}
+                                <div className="pl-2 flex items-center justify-between gap-1">
+                                  <span
+                                    className={`font-mono text-[9px] font-bold uppercase ${
+                                      book.active ? 'text-emerald-300' : 'text-amber-300'
+                                    }`}
+                                  >
+                                    {book.active ? 'IN' : 'OUT'}
+                                  </span>
+                                  {book.active ? (
+                                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-300" />
+                                  ) : (
+                                    <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+                                  )}
+                                </div>
+
+                                {/* Upright Book Title */}
+                                <p className="pl-2 text-[11px] font-semibold text-white leading-tight line-clamp-4 break-words">
+                                  {book.name || 'Book'}
+                                </p>
+
+                                {/* Bottom RFID Tag Mini Chip */}
+                                <div className="pl-2 pt-1 border-t border-white/10">
+                                  <span className="block font-mono text-[8.5px] text-slate-300 truncate">
+                                    {book.id}
+                                  </span>
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {/* Shelf Base Ledge & Bottom-Left Label (matches sketch) */}
+                        <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/15">
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono text-xs font-bold text-slate-200">
+                              Shelf {shelfGroup.shelf}
+                            </span>
+                            <span className="font-mono text-[10px] text-slate-400">
+                              ({shelfGroup.books.length}{' '}
+                              {shelfGroup.books.length === 1 ? 'book' : 'books'})
+                            </span>
+                          </div>
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-[10px] font-semibold ${
+                              isZoneLit
+                                ? 'bg-emerald-400/20 text-emerald-200 border border-emerald-300/40'
+                                : 'bg-white/[0.04] text-slate-400 border border-white/10'
+                            }`}
+                          >
+                            <Sparkles className="h-3 w-3" />
+                            {isZoneLit ? 'WS2812B LIT' : 'LED STANDBY'}
                           </span>
                         </div>
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-[10px] font-semibold ${
-                            isZoneLit
-                              ? 'bg-emerald-400/20 text-emerald-200 border border-emerald-300/40'
-                              : 'bg-white/[0.05] text-slate-400 border border-white/10'
-                          }`}
-                        >
-                          <Sparkles className="h-3 w-3" />
-                          {isZoneLit ? 'WS2812B ZONE LIT' : 'LED STRIP STANDBY'}
-                        </span>
                       </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                        {shelfGroup.books.map((book) => {
-                          const isSelected = selectedBook?.id === book.id;
-                          return (
-                            <button
-                              key={book.id}
-                              type="button"
-                              onClick={() => handleSelectBook(book)}
-                              className={`text-left rounded-xl border p-3 transition-all ${
-                                isSelected
-                                  ? 'border-cyan-300/60 bg-cyan-400/15'
-                                  : book.active
-                                  ? 'border-emerald-400/25 bg-emerald-400/[0.05] hover:border-emerald-300/45 hover:bg-emerald-400/[0.09]'
-                                  : 'border-amber-400/25 bg-amber-500/[0.05] hover:border-amber-300/45 hover:bg-amber-500/[0.09]'
-                              }`}
-                            >
-                              <div className="flex items-start justify-between gap-2">
-                                <p className="text-xs font-semibold text-white line-clamp-2 leading-snug">
-                                  {book.name || 'Unnamed Book'}
-                                </p>
-                                {book.active ? (
-                                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-300 mt-0.5" />
-                                ) : (
-                                  <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-amber-300 mt-0.5" />
-                                )}
-                              </div>
-
-                              <div className="mt-2.5 flex items-center justify-between gap-2">
-                                <span className="font-mono text-[10px] text-slate-300 bg-black/40 border border-white/10 rounded px-1.5 py-0.5 truncate">
-                                  {book.id}
-                                </span>
-                                <span
-                                  className={`shrink-0 rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold ${
-                                    book.active
-                                      ? 'bg-emerald-400/15 text-emerald-300 border border-emerald-400/30'
-                                      : 'bg-rose-500/15 text-amber-200 border border-amber-400/30'
-                                  }`}
-                                >
-                                  {book.active ? 'Available' : 'Unavailable'}
-                                </span>
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>
