@@ -10,27 +10,28 @@ import {
 } from './core/themes.js';
 import { useScrollAtmosphere } from './hooks/useScrollAtmosphere.js';
 import { useShelfAdmin } from './hooks/useShelfAdmin.js';
+import { useSiteThemeDefault } from './hooks/useSiteThemeDefault.js';
 import CustomerShowcase from './pages/CustomerShowcase.jsx';
 
 const DeveloperAdminPanel = lazy(() => import('./pages/DeveloperAdminPanel.jsx'));
 
-const THEME_STORAGE_KEY = 'shelfsense.theme.v1';
+const THEME_OVERRIDE_KEY = 'shelfsense.theme.override.v1';
 
-function readStoredTheme() {
-  if (typeof window === 'undefined') {
-    return { mode: THEME_MODES.DARK, themeId: DEFAULT_THEME_BY_MODE[THEME_MODES.DARK] };
-  }
+function readStoredOverride() {
+  if (typeof window === 'undefined') return null;
   try {
-    const raw = window.localStorage.getItem(THEME_STORAGE_KEY);
-    if (!raw) {
-      return { mode: THEME_MODES.DARK, themeId: DEFAULT_THEME_BY_MODE[THEME_MODES.DARK] };
-    }
+    const raw = window.localStorage.getItem(THEME_OVERRIDE_KEY);
+    if (!raw) return null;
     const parsed = JSON.parse(raw);
     const mode = parsed?.mode === THEME_MODES.LIGHT ? THEME_MODES.LIGHT : THEME_MODES.DARK;
     const validTheme = getThemeById(mode, parsed?.themeId);
-    return { mode, themeId: validTheme.id };
+    return {
+      mode,
+      themeId: validTheme.id,
+      globalUpdatedAtSeen: parsed?.globalUpdatedAtSeen || null,
+    };
   } catch {
-    return { mode: THEME_MODES.DARK, themeId: DEFAULT_THEME_BY_MODE[THEME_MODES.DARK] };
+    return null;
   }
 }
 
@@ -44,32 +45,62 @@ export default function App() {
     storage: sessionStorageAdapter,
   });
 
+  const { globalDefault, publishGlobalThemeDefault } = useSiteThemeDefault();
+
   const [mode, setMode] = useState(() =>
     adminAuth.isUnlocked ? 'admin' : 'customer'
   );
   const [passcodeModalOpen, setPasscodeModalOpen] = useState(false);
   const [themeModalOpen, setThemeModalOpen] = useState(false);
 
-  const [themePref, setThemePref] = useState(() => readStoredTheme());
+  const [personalOverride, setPersonalOverride] = useState(() => readStoredOverride());
+
+  // Resolve active theme: personal override (if newer than global default) OR Firestore global default
+  const activeThemePref = useMemo(() => {
+    if (
+      personalOverride &&
+      (!globalDefault.updatedAt ||
+        personalOverride.globalUpdatedAtSeen === globalDefault.updatedAt)
+    ) {
+      return {
+        mode: personalOverride.mode,
+        themeId: personalOverride.themeId,
+        isOverridden: true,
+      };
+    }
+    return {
+      mode: globalDefault.mode,
+      themeId: globalDefault.themeId,
+      isOverridden: false,
+    };
+  }, [globalDefault.mode, globalDefault.themeId, globalDefault.updatedAt, personalOverride]);
+
+  // Persist personal override (or clear when reset / superseded by a newer admin broadcast)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      if (activeThemePref.isOverridden && personalOverride) {
+        window.localStorage.setItem(THEME_OVERRIDE_KEY, JSON.stringify(personalOverride));
+      } else if (!activeThemePref.isOverridden && personalOverride) {
+        window.localStorage.removeItem(THEME_OVERRIDE_KEY);
+        setPersonalOverride(null);
+      }
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [activeThemePref.isOverridden, personalOverride]);
 
   useEffect(() => {
     if (typeof document !== 'undefined') {
-      document.documentElement.dataset.themeMode = themePref.mode;
+      document.documentElement.dataset.themeMode = activeThemePref.mode;
     }
-    if (typeof window !== 'undefined') {
-      try {
-        window.localStorage.setItem(THEME_STORAGE_KEY, JSON.stringify(themePref));
-      } catch {
-        // Ignore storage quota errors
-      }
-    }
-  }, [themePref]);
+  }, [activeThemePref.mode]);
 
   const { scrollProgress, cssVariables, registerSection } = useScrollAtmosphere({
     activeRatio: telemetry.activeRatio,
     enabled: mode === 'customer',
-    themeMode: themePref.mode,
-    themeId: themePref.themeId,
+    themeMode: activeThemePref.mode,
+    themeId: activeThemePref.themeId,
   });
 
   // Sync theme variables onto :root so portals/modals/scrollbars always reflect active theme
@@ -131,17 +162,39 @@ export default function App() {
 
   const handleChangeThemeMode = (nextMode) => {
     const safeMode = nextMode === THEME_MODES.LIGHT ? THEME_MODES.LIGHT : THEME_MODES.DARK;
-    setThemePref({
+    setPersonalOverride({
       mode: safeMode,
       themeId: DEFAULT_THEME_BY_MODE[safeMode],
+      globalUpdatedAtSeen: globalDefault.updatedAt || null,
     });
   };
 
   const handleSelectThemeId = (nextId) => {
-    setThemePref((prev) => ({
-      ...prev,
-      themeId: getThemeById(prev.mode, nextId).id,
-    }));
+    setPersonalOverride((prev) => {
+      const currentMode = prev?.mode || activeThemePref.mode;
+      return {
+        mode: currentMode,
+        themeId: getThemeById(currentMode, nextId).id,
+        globalUpdatedAtSeen: globalDefault.updatedAt || null,
+      };
+    });
+  };
+
+  const handleResetToSiteDefault = () => {
+    setPersonalOverride(null);
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.removeItem(THEME_OVERRIDE_KEY);
+      } catch {
+        // Ignore storage errors
+      }
+    }
+  };
+
+  const handlePublishGlobalTheme = async (targetMode, targetThemeId) => {
+    const saved = await publishGlobalThemeDefault(targetMode, targetThemeId);
+    handleResetToSiteDefault();
+    return saved;
   };
 
   return (
@@ -158,7 +211,7 @@ export default function App() {
       {/* Scroll-Driven Books, RFID Wave & WS2812B Strip Background Illustrations */}
       <ScrollBookBackdrop
         scrollProgress={scrollProgress}
-        themeMode={themePref.mode}
+        themeMode={activeThemePref.mode}
       />
 
       <Navbar
@@ -185,6 +238,8 @@ export default function App() {
             adminAuth={adminAuth}
             actions={actions}
             onSwitchToCustomer={() => setMode('customer')}
+            globalThemeDefault={globalDefault}
+            onPublishGlobalTheme={handlePublishGlobalTheme}
           />
         </Suspense>
       ) : (
@@ -206,10 +261,12 @@ export default function App() {
       <ThemeSettingsModal
         isOpen={themeModalOpen}
         onClose={() => setThemeModalOpen(false)}
-        themeMode={themePref.mode}
-        themeId={themePref.themeId}
+        themeMode={activeThemePref.mode}
+        themeId={activeThemePref.themeId}
         onChangeMode={handleChangeThemeMode}
         onSelectTheme={handleSelectThemeId}
+        hasPersonalOverride={activeThemePref.isOverridden}
+        onResetToSiteDefault={handleResetToSiteDefault}
       />
     </div>
   );

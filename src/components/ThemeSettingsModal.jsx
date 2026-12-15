@@ -14,6 +14,8 @@ export default function ThemeSettingsModal({
   themeId,
   onChangeMode,
   onSelectTheme,
+  hasPersonalOverride = false,
+  onResetToSiteDefault,
 }) {
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -159,8 +161,19 @@ export default function ThemeSettingsModal({
         </div>
 
         {/* Footer */}
-        <div className="mt-5 pt-4 border-t border-white/10 flex items-center justify-between text-[11px] text-slate-400">
-          <span>Saved automatically to your browser</span>
+        <div className="mt-5 pt-4 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+          <div className="flex items-center gap-2">
+            <span>Saved locally in your browser</span>
+            {hasPersonalOverride && onResetToSiteDefault && (
+              <button
+                type="button"
+                onClick={onResetToSiteDefault}
+                className="rounded-full bg-white/[0.07] border border-white/15 px-2.5 py-1 text-[11px] font-medium text-cyan-300 hover:bg-white/15 transition-colors"
+              >
+                Use Site Default
+              </button>
+            )}
+          </div>
           <button
             type="button"
             onClick={onClose}

@@ -176,10 +176,13 @@ describe('UI Components & Pages SSR Smoke Checks', () => {
         }}
         actions={{}}
         onSwitchToCustomer={() => {}}
+        globalThemeDefault={{ mode: 'dark', themeId: 'cyber-cyan' }}
+        onPublishGlobalTheme={async () => ({})}
       />
     );
 
     expect(adminHtml).toContain('ADMIN WRITE MODE UNLOCKED');
+    expect(adminHtml).toContain('Default Theme');
     expect(adminHtml).toContain('Add Book');
     expect(adminHtml).toContain('book_names');
     expect(adminHtml).toContain('student_names');
@@ -261,10 +264,13 @@ describe('UI Components & Pages SSR Smoke Checks', () => {
         themeId="daylight-sky"
         onChangeMode={() => {}}
         onSelectTheme={() => {}}
+        hasPersonalOverride
+        onResetToSiteDefault={() => {}}
       />
     );
     expect(themeLightHtml).toContain('Daylight Sky');
     expect(themeLightHtml).toContain('Graphite Frost');
+    expect(themeLightHtml).toContain('Use Site Default');
 
     const backdropHtml = renderToStaticMarkup(
       <ScrollBookBackdrop scrollProgress={0.5} themeMode="dark" />
