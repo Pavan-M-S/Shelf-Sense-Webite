@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import {
   Clock,
+  Cpu,
+  Lightbulb,
   Lock,
   LockOpen,
   Menu,
@@ -14,17 +16,15 @@ import {
   X,
 } from 'lucide-react';
 
-const NAV_LINKS = [
-  { href: '#overview', label: 'Overview' },
-  { href: '#smart-rack', label: 'Smart Rack' },
-  { href: '#live-catalogue', label: 'Live Catalogue' },
-  { href: '#hardware', label: 'Hardware' },
-  { href: '#math-models', label: 'Math Models' },
-  { href: '#faq', label: 'FAQ' },
+const PUBLIC_SECTIONS = [
+  { id: 'about', label: 'About Project', icon: Lightbulb },
+  { id: 'tech', label: 'Tech & Live Data', icon: Cpu },
 ];
 
 export default function Navbar({
   mode,
+  customerSection = 'about',
+  onSelectCustomerSection,
   onNavigateMode,
   onOpenPasscodeModal,
   onOpenThemeSettings,
@@ -166,7 +166,7 @@ export default function Navbar({
                 Shelf<span className="text-[#00f0ff]">Sense</span>
               </span>
               {!isAdminUnlocked && (
-                <span className="hidden 2xl:inline-flex items-center rounded-md bg-white/5 border border-white/10 px-1.5 py-0.5 font-mono text-[10px] text-cyan-200/80">
+                <span className="hidden 2xl:inline-flex items-center rounded-md bg-white/5 border border-white/10 px-1.5 py-0.5 font-mono text-[10px] text-cyan-200">
                   13.56 MHz
                 </span>
               )}
@@ -179,18 +179,28 @@ export default function Navbar({
           </div>
         </a>
 
-        {/* Center: Smooth-scroll section links (Customer) or Mode Status (Admin) */}
+        {/* Center: 2-Part Public Switcher (About Project vs Tech & Live Data) or Admin Mode Status */}
         {mode === 'customer' ? (
-          <div className="hidden xl:flex items-center justify-center gap-0.5 min-w-0 flex-1 overflow-hidden">
-            {NAV_LINKS.map((item) => (
-              <a
-                key={item.href}
-                href={item.href}
-                className="rounded-lg px-2 py-1.5 text-xs font-medium text-slate-300 hover:text-white hover:bg-white/[0.07] transition-colors whitespace-nowrap shrink-0"
-              >
-                {item.label}
-              </a>
-            ))}
+          <div className="hidden md:flex items-center gap-1 rounded-full bg-white/[0.05] border border-white/15 p-1">
+            {PUBLIC_SECTIONS.map((sec) => {
+              const Icon = sec.icon;
+              const active = customerSection === sec.id;
+              return (
+                <button
+                  key={sec.id}
+                  type="button"
+                  onClick={() => onSelectCustomerSection && onSelectCustomerSection(sec.id)}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all whitespace-nowrap ${
+                    active
+                      ? 'bg-gradient-to-r from-[#00f0ff] to-[#34d399] text-slate-950 shadow-cyan-pulse'
+                      : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  <span>{sec.label}</span>
+                </button>
+              );
+            })}
           </div>
         ) : (
           <div className="hidden lg:flex items-center gap-2 rounded-full bg-emerald-500/10 border border-emerald-400/25 px-3 py-1 whitespace-nowrap">
@@ -316,7 +326,7 @@ export default function Navbar({
               type="button"
               onClick={() => setMobileMenuOpen((v) => !v)}
               aria-label="Toggle navigation menu"
-              className="xl:hidden inline-flex items-center justify-center rounded-xl p-2 text-slate-300 hover:text-white hover:bg-white/10 transition-colors"
+              className="md:hidden inline-flex items-center justify-center rounded-xl p-2 text-slate-300 hover:text-white hover:bg-white/10 transition-colors"
             >
               {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </button>
@@ -326,7 +336,7 @@ export default function Navbar({
 
       {/* Mobile Nav Drawer */}
       {mode === 'customer' && mobileMenuOpen && (
-        <div className="pointer-events-auto xl:hidden mx-auto max-w-7xl mt-2 liquid-glass-strong rounded-2xl p-3 flex flex-col gap-1">
+        <div className="pointer-events-auto md:hidden mx-auto max-w-7xl mt-2 liquid-glass-strong rounded-2xl p-3 flex flex-col gap-1">
           <div className="flex items-center justify-between px-3 py-2 border-b border-white/10 mb-1">
             <span className={`font-mono text-[11px] font-semibold ${isOnline ? 'text-emerald-300' : 'text-rose-300'}`}>
               {isOnline ? 'ONLINE' : 'OFFLINE'} • {liveTime}
@@ -348,16 +358,28 @@ export default function Navbar({
               <span>Theme &amp; Mode Settings</span>
             </button>
           )}
-          {NAV_LINKS.map((item) => (
-            <a
-              key={item.href}
-              href={item.href}
-              onClick={() => setMobileMenuOpen(false)}
-              className="rounded-xl px-3 py-2 text-sm font-medium text-slate-200 hover:bg-white/10 transition-colors"
-            >
-              {item.label}
-            </a>
-          ))}
+          {PUBLIC_SECTIONS.map((sec) => {
+            const Icon = sec.icon;
+            const active = customerSection === sec.id;
+            return (
+              <button
+                key={sec.id}
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  if (onSelectCustomerSection) onSelectCustomerSection(sec.id);
+                }}
+                className={`flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-left transition-colors ${
+                  active
+                    ? 'bg-gradient-to-r from-[#00f0ff]/25 to-[#34d399]/20 text-white border border-cyan-300/40'
+                    : 'text-slate-200 hover:bg-white/10'
+                }`}
+              >
+                <Icon className="h-4 w-4 text-cyan-300" />
+                <span>{sec.label}</span>
+              </button>
+            );
+          })}
         </div>
       )}
     </header>

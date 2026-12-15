@@ -278,10 +278,35 @@ const LIMITATIONS_LIST = [
   },
 ];
 
+const WHERE_USED_PLACES = [
+  {
+    title: 'K–12 School Libraries',
+    tag: 'Primary Use Case',
+    desc: 'Helps young students locate and return storybooks & textbooks independently while eliminating manual shelf audits for teachers.',
+  },
+  {
+    title: 'College & University Study Halls',
+    tag: 'High Turnover',
+    desc: 'Handles high daily borrowing volumes with < 50 ms offline lookup and live online availability before students even enter the aisle.',
+  },
+  {
+    title: 'Public & Community Libraries',
+    tag: 'Low-Cost Scale',
+    desc: 'Replaces ₹50,000+ commercial RFID gates with an affordable ESP32 + MIFARE build deployable in rural and municipal reading rooms.',
+  },
+  {
+    title: 'Coaching & Lab Reference Archives',
+    tag: 'Strict Tracking',
+    desc: 'Logs every patron UID, book coordinate, and walk-away timeout in Cloud Firestore so rare reference manuals never go missing.',
+  },
+];
+
 export default function CustomerShowcase({
   collections,
   telemetry,
   registerSection,
+  customerSection = 'about',
+  onSelectCustomerSection,
 }) {
   const [activeStepIdx, setActiveStepIdx] = useState(0);
   const [manualStepSelected, setManualStepSelected] = useState(false);
@@ -346,7 +371,7 @@ export default function CustomerShowcase({
 
     targets.forEach((el) => observer.observe(el));
     return () => observer.disconnect();
-  }, []);
+  }, [customerSection]);
 
   const books = collections[COLLECTION_NAMES.BOOKS]?.data || [];
   const students = collections[COLLECTION_NAMES.STUDENTS]?.data || [];
@@ -402,13 +427,15 @@ export default function CustomerShowcase({
 
   return (
     <main ref={revealContainerRef} id="top" className="relative z-10 pb-20">
-      {/* =====================================================================
-          ZONE A — CYBER-LIBRARY VOID HERO + 5-KPI TELEMETRY STRIP
-         ===================================================================== */}
-      <section
-        ref={registerSection('zone-a')}
-        className="relative pt-24 sm:pt-28 pb-16 sm:pb-24 px-4 sm:px-6 overflow-hidden"
-      >
+      {customerSection === 'about' ? (
+        <>
+          {/* =================================================================
+              PART 1: ABOUT THE PROJECT (PROBLEM, SOLUTION, WHERE USED, IMPACT, FAQ)
+             ================================================================= */}
+          <section
+            ref={registerSection('zone-a')}
+            className="relative pt-24 sm:pt-28 pb-16 sm:pb-24 px-4 sm:px-6 overflow-hidden"
+          >
         {/* Subtle Animated Floating Book Outlines & RFID Rings */}
         <div
           aria-hidden="true"
@@ -460,13 +487,14 @@ export default function CustomerShowcase({
               </p>
 
               <div className="flex flex-wrap items-center gap-3 pt-1">
-                <a
-                  href="#live-catalogue"
+                <button
+                  type="button"
+                  onClick={() => onSelectCustomerSection && onSelectCustomerSection('tech')}
                   className="inline-flex items-center gap-2 rounded-full px-6 py-3 text-sm font-semibold text-slate-950 bg-gradient-to-r from-[#00f0ff] to-[#34d399] hover:brightness-110 active:scale-[0.98] transition-all shadow-cyan-pulse"
                 >
-                  <span>Explore Live Catalogue</span>
+                  <span>Explore Tech &amp; Live Data</span>
                   <ArrowRight className="h-4 w-4" />
-                </a>
+                </button>
 
                 <a
                   href="#overview"
@@ -644,6 +672,37 @@ export default function CustomerShowcase({
                     </div>
                   ))}
                 </div>
+              </div>
+            </div>
+
+            {/* Where ShelfSense Can Be Used */}
+            <div className="space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+                <div>
+                  <p className="font-mono text-xs font-semibold uppercase tracking-widest text-emerald-300">
+                    • REAL-WORLD DEPLOYMENT
+                  </p>
+                  <h3 className="mt-1 text-2xl sm:text-3xl font-bold tracking-tight text-white">
+                    Where ShelfSense Can Be Used
+                  </h3>
+                </div>
+                <span className="font-mono text-xs text-slate-400">
+                  Built to scale across educational spaces
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {WHERE_USED_PLACES.map((place) => (
+                  <div
+                    key={place.title}
+                    className="liquid-glass liquid-glass-interactive rounded-2xl p-5 space-y-2.5"
+                  >
+                    <span className="inline-block rounded-full bg-cyan-400/15 border border-cyan-300/30 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-cyan-200">
+                      {place.tag}
+                    </span>
+                    <h4 className="text-sm sm:text-base font-bold text-white">{place.title}</h4>
+                    <p className="text-xs text-slate-300 leading-relaxed">{place.desc}</p>
+                  </div>
+                ))}
               </div>
             </div>
 
@@ -905,16 +964,119 @@ export default function CustomerShowcase({
             </div>
           </div>
 
-          {/* Interactive Visual Smart Rack Map */}
-          <div id="smart-rack" className="reveal-on-scroll scroll-mt-24">
-            <SmartRackVisualizer
-              rackGroups={telemetry.rackGroups}
-              loading={telemetry.isLoading}
-              error={collections[COLLECTION_NAMES.BOOKS]?.error}
-            />
+          {/* FAQ Accordion (Part 1 — Exhibition Questions) */}
+          <div id="faq" className="reveal-on-scroll space-y-6 scroll-mt-24 pt-4">
+            <div>
+              <p className="font-mono text-xs font-semibold uppercase tracking-widest text-emerald-300">
+                • TECHNICAL &amp; EXHIBITION FAQ
+              </p>
+              <h2 className="mt-1.5 text-3xl font-bold tracking-tight text-white">
+                Frequently Asked Questions
+              </h2>
+            </div>
+
+            <div className="space-y-3">
+              {FAQ_ITEMS.map((item, idx) => {
+                const isOpen = openFaqIdx === idx;
+                return (
+                  <div key={item.q} className="liquid-glass rounded-2xl overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => setOpenFaqIdx(isOpen ? -1 : idx)}
+                      aria-expanded={isOpen}
+                      className="w-full px-5 py-4 text-left flex items-center justify-between gap-4 hover:bg-white/[0.03] transition-colors"
+                    >
+                      <span className="text-sm sm:text-base font-semibold text-white">
+                        {item.q}
+                      </span>
+                      <ChevronDown
+                        className={`h-4 w-4 shrink-0 text-cyan-300 transition-transform duration-300 ${
+                          isOpen ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+                    {isOpen && (
+                      <div className="px-5 pb-4 text-xs sm:text-sm text-slate-300 leading-relaxed border-t border-white/[0.07] pt-3">
+                        {item.a}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Transition CTA into Part 2 (Tech & Live Data) */}
+          <div className="reveal-on-scroll liquid-glass rounded-3xl p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <p className="font-mono text-xs font-semibold uppercase tracking-widest text-cyan-300">
+                PART 2 • TECHNICAL &amp; LIVE FIRESTORE PORTAL
+              </p>
+              <h3 className="text-xl sm:text-2xl font-bold text-white">
+                Explore Live Smart Rack, Catalogue, Hardware &amp; Math
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-300">
+                Inspect live upright bookshelves, real-time RFID scans, ESP32 GPIO architecture, and formal DFA / Spatial Hash equations.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onSelectCustomerSection && onSelectCustomerSection('tech')}
+              className="shrink-0 inline-flex items-center gap-2 rounded-full px-6 py-3 text-sm font-semibold text-slate-950 bg-gradient-to-r from-[#00f0ff] to-[#34d399] hover:brightness-110 transition-all shadow-cyan-pulse"
+            >
+              <span>Open Tech &amp; Live Data</span>
+              <ArrowRight className="h-4 w-4" />
+            </button>
           </div>
         </div>
       </section>
+        </>
+      ) : (
+        <>
+          {/* =================================================================
+              PART 2: FULL TECH, LIVE RACK, CATALOGUE, HARDWARE & MATH MODELS
+             ================================================================= */}
+          <section
+            ref={registerSection('zone-b')}
+            className="relative pt-24 sm:pt-28 pb-16 px-4 sm:px-6 overflow-hidden"
+          >
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 atmosphere-blueprint-grid"
+            />
+            <div className="relative mx-auto max-w-7xl space-y-8">
+              <div className="liquid-glass rounded-3xl p-5 sm:p-7 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 font-mono text-xs font-semibold uppercase tracking-widest text-cyan-300">
+                    <Cpu className="h-4 w-4" />
+                    <span>Tech Architecture &amp; Live Telemetry</span>
+                  </div>
+                  <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white">
+                    Live Smart Rack, Catalogue &amp; Embedded Stack
+                  </h1>
+                  <p className="text-xs sm:text-sm text-slate-300 max-w-2xl">
+                    Real-time Cloud Firestore data (<code className="font-mono text-cyan-300">onSnapshot</code>), physical shelf visualizer, ESP32 FreeRTOS hardware specifications, and mathematical foundations.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onSelectCustomerSection && onSelectCustomerSection('about')}
+                  className="liquid-glass-pill shrink-0 self-start md:self-center inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold text-white hover:bg-white/15 transition-colors"
+                >
+                  <span>← About Project</span>
+                </button>
+              </div>
+
+              {/* Interactive Visual Smart Rack Map */}
+              <div id="smart-rack" className="reveal-on-scroll scroll-mt-24">
+                <SmartRackVisualizer
+                  rackGroups={telemetry.rackGroups}
+                  loading={telemetry.isLoading}
+                  error={collections[COLLECTION_NAMES.BOOKS]?.error}
+                />
+              </div>
+            </div>
+          </section>
 
       {/* =====================================================================
           ZONE C — BIOLUMINESCENT TEAL-INDIGO: READ-ONLY LIVE DATA EXPLORER
@@ -1303,50 +1465,10 @@ export default function CustomerShowcase({
               </div>
             </div>
           </div>
-
-          {/* Expandable Liquid Glass FAQ Accordion */}
-          <div id="faq" className="reveal-on-scroll space-y-6 scroll-mt-24">
-            <div>
-              <p className="font-mono text-xs font-semibold uppercase tracking-widest text-emerald-300">
-                • TECHNICAL &amp; EXHIBITION FAQ
-              </p>
-              <h2 className="mt-1.5 text-3xl font-bold tracking-tight text-white">
-                Frequently Asked Questions
-              </h2>
-            </div>
-
-            <div className="space-y-3">
-              {FAQ_ITEMS.map((item, idx) => {
-                const isOpen = openFaqIdx === idx;
-                return (
-                  <div key={item.q} className="liquid-glass rounded-2xl overflow-hidden">
-                    <button
-                      type="button"
-                      onClick={() => setOpenFaqIdx(isOpen ? -1 : idx)}
-                      aria-expanded={isOpen}
-                      className="w-full px-5 py-4 text-left flex items-center justify-between gap-4 hover:bg-white/[0.03] transition-colors"
-                    >
-                      <span className="text-sm sm:text-base font-semibold text-white">
-                        {item.q}
-                      </span>
-                      <ChevronDown
-                        className={`h-4 w-4 shrink-0 text-cyan-300 transition-transform duration-300 ${
-                          isOpen ? 'rotate-180' : ''
-                        }`}
-                      />
-                    </button>
-                    {isOpen && (
-                      <div className="px-5 pb-4 text-xs sm:text-sm text-slate-300 leading-relaxed border-t border-white/[0.07] pt-3">
-                        {item.a}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
         </div>
       </section>
+        </>
+      )}
 
       {/* =====================================================================
           AUTHENTIC EXHIBITION FOOTER

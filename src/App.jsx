@@ -50,6 +50,7 @@ export default function App() {
   const [mode, setMode] = useState(() =>
     adminAuth.isUnlocked ? 'admin' : 'customer'
   );
+  const [customerSection, setCustomerSection] = useState('about');
   const [passcodeModalOpen, setPasscodeModalOpen] = useState(false);
   const [themeModalOpen, setThemeModalOpen] = useState(false);
 
@@ -132,7 +133,15 @@ export default function App() {
       }
     };
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    const handleSelectCustomerSection = (sectionId) => {
+    setCustomerSection(sectionId === 'tech' ? 'tech' : 'about');
+    setMode('customer');
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  return () => window.removeEventListener('keydown', handleKeyDown);
   }, [adminAuth.isUnlocked]);
 
   const handleUnlockAttempt = (passcode) => {
@@ -197,6 +206,14 @@ export default function App() {
     return saved;
   };
 
+  const handleSelectCustomerSection = (sectionId) => {
+    setCustomerSection(sectionId === 'tech' ? 'tech' : 'about');
+    setMode('customer');
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
   return (
     <div
       style={cssVariables}
@@ -216,6 +233,8 @@ export default function App() {
 
       <Navbar
         mode={mode}
+        customerSection={customerSection}
+        onSelectCustomerSection={handleSelectCustomerSection}
         onNavigateMode={handleNavigateMode}
         onOpenPasscodeModal={() => setPasscodeModalOpen(true)}
         onOpenThemeSettings={() => setThemeModalOpen(true)}
@@ -247,6 +266,8 @@ export default function App() {
           collections={collections}
           telemetry={telemetry}
           registerSection={registerSection}
+          customerSection={customerSection}
+          onSelectCustomerSection={handleSelectCustomerSection}
         />
       )}
 

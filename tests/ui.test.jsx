@@ -108,33 +108,52 @@ const MOCK_TELEMETRY = {
 };
 
 describe('UI Components & Pages SSR Smoke Checks', () => {
-  it('renders CustomerShowcase strictly read-only with authentic metadata', () => {
-    const html = renderToStaticMarkup(
+  it('renders CustomerShowcase strictly read-only across About Project & Tech/Live Data', () => {
+    const aboutHtml = renderToStaticMarkup(
       <CustomerShowcase
         collections={MOCK_COLLECTIONS}
         telemetry={MOCK_TELEMETRY}
         registerSection={() => () => {}}
+        customerSection="about"
+        onSelectCustomerSection={() => {}}
       />
     );
 
-    expect(html).toContain('Eliminate Misplaced');
-    expect(html).toContain('Epic Crafterz');
-    expect(html).toContain('M.A. Pavan');
-    expect(html).toContain('S. Abdul Rehan');
-    expect(html).toContain('T26839871');
-    expect(html).toContain('SDG 4');
-    expect(html).toContain('Geronimo Stilton');
-    expect(html).toContain('The Problem Today');
-    expect(html).toContain('The ShelfSense Solution');
-    expect(html).toContain('Key Advantages');
-    expect(html).toContain('Disadvantages &amp; Mitigations');
-    expect(html).toContain('Shelf Availability');
+    expect(aboutHtml).toContain('Eliminate Misplaced');
+    expect(aboutHtml).toContain('Epic Crafterz');
+    expect(aboutHtml).toContain('M.A. Pavan');
+    expect(aboutHtml).toContain('S. Abdul Rehan');
+    expect(aboutHtml).toContain('T26839871');
+    expect(aboutHtml).toContain('SDG 4');
+    expect(aboutHtml).toContain('The Problem Today');
+    expect(aboutHtml).toContain('The ShelfSense Solution');
+    expect(aboutHtml).toContain('Where ShelfSense Can Be Used');
+    expect(aboutHtml).toContain('Key Advantages');
+    expect(aboutHtml).toContain('Disadvantages &amp; Mitigations');
 
-    // Strictly zero admin write controls in Customer View
-    expect(html).not.toContain('Bulk Delete');
-    expect(html).not.toContain('Add Book');
-    expect(html).not.toContain('Add Student');
-    expect(html).not.toContain('ADMIN WRITE MODE UNLOCKED');
+    const techHtml = renderToStaticMarkup(
+      <CustomerShowcase
+        collections={MOCK_COLLECTIONS}
+        telemetry={MOCK_TELEMETRY}
+        registerSection={() => () => {}}
+        customerSection="tech"
+        onSelectCustomerSection={() => {}}
+      />
+    );
+
+    expect(techHtml).toContain('Geronimo Stilton');
+    expect(techHtml).toContain('Shelf Availability');
+    expect(techHtml).toContain('Interactive Smart Rack');
+    expect(techHtml).toContain('Embedded Architecture');
+    expect(techHtml).toContain('Formal Mathematical Foundations');
+
+    // Strictly zero admin write controls in either public section
+    for (const html of [aboutHtml, techHtml]) {
+      expect(html).not.toContain('Bulk Delete');
+      expect(html).not.toContain('Add Book');
+      expect(html).not.toContain('Add Student');
+      expect(html).not.toContain('ADMIN WRITE MODE UNLOCKED');
+    }
   });
 
   it('masks student card UIDs in public read-only DataTable & RawDocDrawer', () => {
@@ -195,6 +214,8 @@ describe('UI Components & Pages SSR Smoke Checks', () => {
     const navHtml = renderToStaticMarkup(
       <Navbar
         mode="customer"
+        customerSection="about"
+        onSelectCustomerSection={() => {}}
         onNavigateMode={() => {}}
         onOpenPasscodeModal={() => {}}
         onLockAdmin={() => {}}
@@ -202,6 +223,8 @@ describe('UI Components & Pages SSR Smoke Checks', () => {
         telemetry={MOCK_TELEMETRY}
       />
     );
+    expect(navHtml).toContain('About Project');
+    expect(navHtml).toContain('Tech &amp; Live Data');
     expect(navHtml).toContain('LIVE • eur3');
     expect(navHtml).toContain('ONLINE');
     expect(navHtml).toContain('Admin Access');
