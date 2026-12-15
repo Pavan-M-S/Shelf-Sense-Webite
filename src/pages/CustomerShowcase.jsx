@@ -341,7 +341,7 @@ export default function CustomerShowcase({
 
               <h1 className="text-4xl sm:text-5xl lg:text-[3.5rem] font-extrabold tracking-tight leading-[1.06] text-white">
                 Eliminate Misplaced{' '}
-                <span className="bg-gradient-to-r from-[#00f0ff] via-cyan-200 to-[#34d399] bg-clip-text text-transparent">
+                <span className="hero-gradient-text bg-gradient-to-r from-[#00f0ff] via-cyan-200 to-[#34d399] bg-clip-text text-transparent">
                   Books Forever.
                 </span>
               </h1>

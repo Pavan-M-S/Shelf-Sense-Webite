@@ -3,6 +3,7 @@
 @tailwind utilities;
 
 :root {
+  color-scheme: dark;
   --zone-bg: #04080a;
   --zone-aurora-a: rgba(0, 240, 255, 0.14);
   --zone-aurora-b: rgba(52, 211, 153, 0.11);
@@ -210,8 +211,17 @@
    ========================================================================= */
 html[data-theme-mode="light"],
 html[data-theme-mode="light"] body {
+  color-scheme: light;
   background-color: #eef6ff;
   color: #0f172a;
+}
+
+html[data-theme-mode="light"] .hero-gradient-text {
+  background-image: linear-gradient(
+    to right,
+    var(--theme-accent, #0284c7),
+    var(--theme-accent-2, #059669)
+  ) !important;
 }
 
 html[data-theme-mode="light"] .liquid-glass {
@@ -315,12 +325,31 @@ html[data-theme-mode="light"] .atmosphere-blueprint-grid {
 html[data-theme-mode="light"] .parallax-watermark {
   color: rgba(15, 23, 42, 0.04) !important;
 }
-/* Keep simulated 16x2 green LCD hardware module legible in Light mode */
+/* Keep simulated 16x2 green LCD & raw terminal code drawers dark and readable in Light mode */
 html[data-theme-mode="light"] .bg-\[\#041d15\] {
   background-color: #062b1f !important;
 }
 html[data-theme-mode="light"] .bg-\[\#041d15\] .text-emerald-300,
 html[data-theme-mode="light"] .bg-\[\#041d15\] .text-emerald-200 {
   color: #6ee7b7 !important;
+}
+html[data-theme-mode="light"] .bg-\[\#03070b\],
+html[data-theme-mode="light"] .bg-\[\#04090e\] {
+  background-color: #0b131d !important;
+}
+html[data-theme-mode="light"] .bg-\[\#03070b\] .text-emerald-200,
+html[data-theme-mode="light"] .bg-\[\#03070b\] .text-cyan-100,
+html[data-theme-mode="light"] .bg-\[\#04090e\] .text-slate-300,
+html[data-theme-mode="light"] .bg-\[\#04090e\] .text-emerald-100 {
+  color: #e2e8f0 !important;
+}
+html[data-theme-mode="light"] .bg-\[\#04090e\] .text-amber-300 {
+  color: #fcd34d !important;
+}
+html[data-theme-mode="light"] .bg-\[\#04090e\] .text-emerald-300 {
+  color: #6ee7b7 !important;
+}
+html[data-theme-mode="light"] .bg-rose-500\/80.text-white {
+  color: #ffffff !important;
 }
 

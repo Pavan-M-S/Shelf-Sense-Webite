@@ -879,7 +879,7 @@ export default function DataTable({
             <button
               type="button"
               disabled={processed.currentPage <= 1}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              onClick={() => setPage(Math.max(1, processed.currentPage - 1))}
               className="inline-flex items-center gap-1 rounded-lg bg-white/[0.05] border border-white/10 px-2.5 py-1.5 text-xs text-slate-200 hover:bg-white/10 disabled:opacity-35 transition-colors"
             >
               <ChevronLeft className="h-3.5 w-3.5" />
@@ -893,7 +893,7 @@ export default function DataTable({
             <button
               type="button"
               disabled={processed.currentPage >= processed.pageCount}
-              onClick={() => setPage((p) => Math.min(processed.pageCount, p + 1))}
+              onClick={() => setPage(Math.min(processed.pageCount, processed.currentPage + 1))}
               className="inline-flex items-center gap-1 rounded-lg bg-white/[0.05] border border-white/10 px-2.5 py-1.5 text-xs text-slate-200 hover:bg-white/10 disabled:opacity-35 transition-colors"
             >
               Next
