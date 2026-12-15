@@ -6,7 +6,9 @@ import HeroBookGraphic from '../src/components/HeroBookGraphic.jsx';
 import Navbar from '../src/components/Navbar.jsx';
 import PasscodeModal from '../src/components/PasscodeModal.jsx';
 import RawDocDrawer from '../src/components/RawDocDrawer.jsx';
+import ScrollBookBackdrop from '../src/components/ScrollBookBackdrop.jsx';
 import SmartRackVisualizer from '../src/components/SmartRackVisualizer.jsx';
+import ThemeSettingsModal from '../src/components/ThemeSettingsModal.jsx';
 import { COLLECTION_COLUMNS, COLLECTION_NAMES } from '../src/core/schemas.js';
 import CustomerShowcase from '../src/pages/CustomerShowcase.jsx';
 import DeveloperAdminPanel from '../src/pages/DeveloperAdminPanel.jsx';
@@ -229,5 +231,38 @@ describe('UI Components & Pages SSR Smoke Checks', () => {
     expect(cmdDrawerHtml).toContain('stateBefore');
     expect(cmdDrawerHtml).toContain('stateAfter');
     expect(cmdDrawerHtml).toContain('[ERR] UNKNOWN_COMMAND');
+
+    const themeDarkHtml = renderToStaticMarkup(
+      <ThemeSettingsModal
+        isOpen
+        onClose={() => {}}
+        themeMode="dark"
+        themeId="cyber-cyan"
+        onChangeMode={() => {}}
+        onSelectTheme={() => {}}
+      />
+    );
+    expect(themeDarkHtml).toContain('Dark (12)');
+    expect(themeDarkHtml).toContain('Light (12)');
+    expect(themeDarkHtml).toContain('Cyber Cyan');
+    expect(themeDarkHtml).toContain('Monochrome Ice');
+
+    const themeLightHtml = renderToStaticMarkup(
+      <ThemeSettingsModal
+        isOpen
+        onClose={() => {}}
+        themeMode="light"
+        themeId="daylight-sky"
+        onChangeMode={() => {}}
+        onSelectTheme={() => {}}
+      />
+    );
+    expect(themeLightHtml).toContain('Daylight Sky');
+    expect(themeLightHtml).toContain('Graphite Frost');
+
+    const backdropHtml = renderToStaticMarkup(
+      <ScrollBookBackdrop scrollProgress={0.5} themeMode="dark" />
+    );
+    expect(backdropHtml).toContain('<svg');
   });
 });

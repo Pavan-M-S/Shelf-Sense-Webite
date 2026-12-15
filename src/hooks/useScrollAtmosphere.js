@@ -1,15 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { getThemeById, THEME_MODES } from '../core/themes.js';
 
 export const ATMOSPHERE_ZONES = {
   'zone-a': {
     id: 'zone-a',
     label: 'Cyber-Library Void',
     bgColor: '#04080a',
-    auroraA: 'rgba(0, 240, 255, 0.14)',
-    auroraB: 'rgba(52, 211, 153, 0.11)',
-    glassBgTint: 'rgba(0, 240, 255, 0.085)',
-    glassBorder: 'rgba(130, 248, 255, 0.22)',
-    glassGlow: 'rgba(0, 240, 255, 0.24)',
+    lightBgColor: '#eef6ff',
     gridOpacity: 0.03,
     pcbOpacity: 0.02,
   },
@@ -17,11 +14,7 @@ export const ATMOSPHERE_ZONES = {
     id: 'zone-b',
     label: 'Deep Midnight Slate',
     bgColor: '#07111a',
-    auroraA: 'rgba(56, 189, 248, 0.14)',
-    auroraB: 'rgba(14, 165, 233, 0.10)',
-    glassBgTint: 'rgba(56, 189, 248, 0.085)',
-    glassBorder: 'rgba(147, 217, 255, 0.21)',
-    glassGlow: 'rgba(56, 189, 248, 0.22)',
+    lightBgColor: '#e8f2fc',
     gridOpacity: 0.08,
     pcbOpacity: 0.01,
   },
@@ -29,11 +22,7 @@ export const ATMOSPHERE_ZONES = {
     id: 'zone-c',
     label: 'Bioluminescent Teal-Indigo',
     bgColor: '#06161e',
-    auroraA: 'rgba(52, 211, 153, 0.15)',
-    auroraB: 'rgba(16, 185, 129, 0.12)',
-    glassBgTint: 'rgba(52, 211, 153, 0.09)',
-    glassBorder: 'rgba(110, 231, 183, 0.22)',
-    glassGlow: 'rgba(52, 211, 153, 0.24)',
+    lightBgColor: '#eaf8f4',
     gridOpacity: 0.04,
     pcbOpacity: 0.03,
   },
@@ -41,11 +30,7 @@ export const ATMOSPHERE_ZONES = {
     id: 'zone-d',
     label: 'Warm Obsidian-Graphite',
     bgColor: '#080c12',
-    auroraA: 'rgba(99, 102, 241, 0.11)',
-    auroraB: 'rgba(52, 211, 153, 0.09)',
-    glassBgTint: 'rgba(165, 180, 252, 0.075)',
-    glassBorder: 'rgba(199, 210, 254, 0.18)',
-    glassGlow: 'rgba(99, 102, 241, 0.20)',
+    lightBgColor: '#f2f5fb',
     gridOpacity: 0.02,
     pcbOpacity: 0.08,
   },
@@ -53,13 +38,16 @@ export const ATMOSPHERE_ZONES = {
 
 /**
  * Scroll-zone background & adaptive Liquid Glass tint controller.
- * Shifts backdrop hues, blueprint/PCB overlays, and CSS glass variables smoothly
+ * Combines the user's selected Dark/Light color theme with scroll-zone shifts
  * at 60fps via IntersectionObserver + requestAnimationFrame scroll progress.
- *
- * @param {{ activeRatio?: number, enabled?: boolean }} [options]
  */
 export function useScrollAtmosphere(options = {}) {
-  const { activeRatio = 1, enabled = true } = options;
+  const {
+    activeRatio = 1,
+    enabled = true,
+    themeMode = THEME_MODES.DARK,
+    themeId = 'cyber-cyan',
+  } = options;
 
   const [activeZone, setActiveZone] = useState('zone-a');
   const [scrollProgress, setScrollProgress] = useState(0);
@@ -93,7 +81,6 @@ export function useScrollAtmosphere(options = {}) {
       setScrollProgress(progress);
       setParallaxOffset(Math.round(y * 0.18));
 
-      // Determine active zone by proximity to viewport center
       const viewportMid = window.innerHeight * 0.42;
       let chosenZone = 'zone-a';
       let bestDistance = Infinity;
@@ -135,36 +122,38 @@ export function useScrollAtmosphere(options = {}) {
     };
   }, [enabled]);
 
+  const activeTheme = useMemo(
+    () => getThemeById(themeMode, themeId),
+    [themeMode, themeId]
+  );
+
   const zoneStyles = useMemo(() => {
     const base = ATMOSPHERE_ZONES[activeZone] || ATMOSPHERE_ZONES['zone-a'];
+    const isLight = themeMode === THEME_MODES.LIGHT;
 
-    // Zone C dynamically shifts hue slightly based on live available vs unavailable books ratio
-    if (activeZone === 'zone-c') {
-      const clamped = Math.min(Math.max(activeRatio, 0), 1);
-      const lowAvailability = clamped < 0.6;
-      return {
-        ...base,
-        bgColor: lowAvailability ? '#091620' : '#06161e',
-        auroraA: lowAvailability
-          ? 'rgba(245, 158, 11, 0.14)'
-          : 'rgba(52, 211, 153, 0.16)',
-        auroraB: lowAvailability
-          ? 'rgba(0, 240, 255, 0.12)'
-          : 'rgba(10, 147, 150, 0.14)',
-        glassBgTint: lowAvailability
-          ? 'rgba(251, 191, 36, 0.08)'
-          : 'rgba(52, 211, 153, 0.09)',
-        glassBorder: lowAvailability
-          ? 'rgba(252, 211, 77, 0.22)'
-          : 'rgba(110, 231, 183, 0.22)',
-        glassGlow: lowAvailability
-          ? 'rgba(245, 158, 11, 0.24)'
-          : 'rgba(52, 211, 153, 0.24)',
-      };
-    }
+    // Zone A uses exact theme base background; other zones blend subtly while respecting selected theme
+    const bgColor =
+      activeZone === 'zone-a'
+        ? activeTheme.bg
+        : isLight
+        ? base.lightBgColor
+        : activeZone === 'zone-c' && activeRatio < 0.6
+        ? '#091620'
+        : activeTheme.bg;
 
-    return base;
-  }, [activeRatio, activeZone]);
+    return {
+      ...base,
+      bgColor,
+      auroraA: activeTheme.auroraA,
+      auroraB: activeTheme.auroraB,
+      glassBgTint: activeTheme.glassTint,
+      glassBorder: activeTheme.glassBorder,
+      glassGlow: activeTheme.glassGlow,
+      accent: activeTheme.accent,
+      accent2: activeTheme.accent2,
+      accentInk: activeTheme.accentInk,
+    };
+  }, [activeRatio, activeTheme, activeZone, themeMode]);
 
   const cssVariables = useMemo(
     () => ({
@@ -174,6 +163,9 @@ export function useScrollAtmosphere(options = {}) {
       '--glass-bg-tint': zoneStyles.glassBgTint,
       '--glass-accent-border': zoneStyles.glassBorder,
       '--glass-glow': zoneStyles.glassGlow,
+      '--theme-accent': zoneStyles.accent,
+      '--theme-accent-2': zoneStyles.accent2,
+      '--theme-accent-ink': zoneStyles.accentInk,
       '--zone-grid-opacity': String(zoneStyles.gridOpacity),
       '--zone-pcb-opacity': String(zoneStyles.pcbOpacity),
       '--parallax-x': `${-Math.min(parallaxOffset, 420)}px`,
@@ -183,6 +175,7 @@ export function useScrollAtmosphere(options = {}) {
 
   return {
     activeZone,
+    activeTheme,
     scrollProgress,
     parallaxOffset,
     zoneStyles,

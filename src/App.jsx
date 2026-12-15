@@ -1,11 +1,38 @@
 import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import Navbar from './components/Navbar.jsx';
 import PasscodeModal from './components/PasscodeModal.jsx';
+import ScrollBookBackdrop from './components/ScrollBookBackdrop.jsx';
+import ThemeSettingsModal from './components/ThemeSettingsModal.jsx';
+import {
+  DEFAULT_THEME_BY_MODE,
+  THEME_MODES,
+  getThemeById,
+} from './core/themes.js';
 import { useScrollAtmosphere } from './hooks/useScrollAtmosphere.js';
 import { useShelfAdmin } from './hooks/useShelfAdmin.js';
 import CustomerShowcase from './pages/CustomerShowcase.jsx';
 
 const DeveloperAdminPanel = lazy(() => import('./pages/DeveloperAdminPanel.jsx'));
+
+const THEME_STORAGE_KEY = 'shelfsense.theme.v1';
+
+function readStoredTheme() {
+  if (typeof window === 'undefined') {
+    return { mode: THEME_MODES.DARK, themeId: DEFAULT_THEME_BY_MODE[THEME_MODES.DARK] };
+  }
+  try {
+    const raw = window.localStorage.getItem(THEME_STORAGE_KEY);
+    if (!raw) {
+      return { mode: THEME_MODES.DARK, themeId: DEFAULT_THEME_BY_MODE[THEME_MODES.DARK] };
+    }
+    const parsed = JSON.parse(raw);
+    const mode = parsed?.mode === THEME_MODES.LIGHT ? THEME_MODES.LIGHT : THEME_MODES.DARK;
+    const validTheme = getThemeById(mode, parsed?.themeId);
+    return { mode, themeId: validTheme.id };
+  } catch {
+    return { mode: THEME_MODES.DARK, themeId: DEFAULT_THEME_BY_MODE[THEME_MODES.DARK] };
+  }
+}
 
 export default function App() {
   const sessionStorageAdapter = useMemo(() => {
@@ -21,10 +48,28 @@ export default function App() {
     adminAuth.isUnlocked ? 'admin' : 'customer'
   );
   const [passcodeModalOpen, setPasscodeModalOpen] = useState(false);
+  const [themeModalOpen, setThemeModalOpen] = useState(false);
 
-  const { cssVariables, registerSection } = useScrollAtmosphere({
+  const [themePref, setThemePref] = useState(() => readStoredTheme());
+
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.dataset.themeMode = themePref.mode;
+    }
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(THEME_STORAGE_KEY, JSON.stringify(themePref));
+      } catch {
+        // Ignore storage quota errors
+      }
+    }
+  }, [themePref]);
+
+  const { scrollProgress, cssVariables, registerSection } = useScrollAtmosphere({
     activeRatio: telemetry.activeRatio,
     enabled: mode === 'customer',
+    themeMode: themePref.mode,
+    themeId: themePref.themeId,
   });
 
   // Automatically drop back to read-only Customer mode if session expires or locks
@@ -75,6 +120,21 @@ export default function App() {
     }
   };
 
+  const handleChangeThemeMode = (nextMode) => {
+    const safeMode = nextMode === THEME_MODES.LIGHT ? THEME_MODES.LIGHT : THEME_MODES.DARK;
+    setThemePref({
+      mode: safeMode,
+      themeId: DEFAULT_THEME_BY_MODE[safeMode],
+    });
+  };
+
+  const handleSelectThemeId = (nextId) => {
+    setThemePref((prev) => ({
+      ...prev,
+      themeId: getThemeById(prev.mode, nextId).id,
+    }));
+  };
+
   return (
     <div
       style={cssVariables}
@@ -86,10 +146,17 @@ export default function App() {
         className="atmosphere-aurora-layer pointer-events-none fixed inset-0 z-0"
       />
 
+      {/* Scroll-Driven Books, RFID Wave & WS2812B Strip Background Illustrations */}
+      <ScrollBookBackdrop
+        scrollProgress={scrollProgress}
+        themeMode={themePref.mode}
+      />
+
       <Navbar
         mode={mode}
         onNavigateMode={handleNavigateMode}
         onOpenPasscodeModal={() => setPasscodeModalOpen(true)}
+        onOpenThemeSettings={() => setThemeModalOpen(true)}
         onLockAdmin={handleLockAdmin}
         isAdminUnlocked={adminAuth.isUnlocked}
         telemetry={telemetry}
@@ -125,6 +192,15 @@ export default function App() {
         onUnlock={handleUnlockAttempt}
         adminConfigured={adminAuth.configured}
         sessionTimeoutMinutes={adminAuth.sessionTimeoutMinutes}
+      />
+
+      <ThemeSettingsModal
+        isOpen={themeModalOpen}
+        onClose={() => setThemeModalOpen(false)}
+        themeMode={themePref.mode}
+        themeId={themePref.themeId}
+        onChangeMode={handleChangeThemeMode}
+        onSelectTheme={handleSelectThemeId}
       />
     </div>
   );

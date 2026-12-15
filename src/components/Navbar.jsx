@@ -4,6 +4,7 @@ import {
   Lock,
   LockOpen,
   Menu,
+  Palette,
   Radio,
   ShieldCheck,
   Terminal,
@@ -26,6 +27,7 @@ export default function Navbar({
   mode,
   onNavigateMode,
   onOpenPasscodeModal,
+  onOpenThemeSettings,
   onLockAdmin,
   isAdminUnlocked,
   telemetry,
@@ -175,12 +177,12 @@ export default function Navbar({
 
         {/* Center: Smooth-scroll section links (Customer) or Mode Status (Admin) */}
         {mode === 'customer' ? (
-          <div className="hidden lg:flex items-center gap-1">
+          <div className="hidden lg:flex items-center gap-0.5 xl:gap-1">
             {NAV_LINKS.map((item) => (
               <a
                 key={item.href}
                 href={item.href}
-                className="rounded-lg px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white hover:bg-white/[0.07] transition-colors"
+                className="rounded-lg px-2 xl:px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white hover:bg-white/[0.07] transition-colors whitespace-nowrap"
               >
                 {item.label}
               </a>
@@ -246,6 +248,20 @@ export default function Navbar({
               {badge.label}
             </span>
           </div>
+
+          {/* More Settings / Theme Studio Button */}
+          {onOpenThemeSettings && (
+            <button
+              type="button"
+              onClick={onOpenThemeSettings}
+              title="Appearance & Themes (Dark/Light • 12 Color Palettes)"
+              aria-label="Open theme settings"
+              className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] border border-white/15 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-white/15 transition-colors whitespace-nowrap"
+            >
+              <Palette className="h-3.5 w-3.5 text-cyan-300" />
+              <span className="hidden xl:inline">Themes</span>
+            </button>
+          )}
 
           {!isAdminUnlocked ? (
             <button
@@ -315,6 +331,19 @@ export default function Navbar({
               {badge.label}
             </span>
           </div>
+          {onOpenThemeSettings && (
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                onOpenThemeSettings();
+              }}
+              className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-cyan-300 hover:bg-white/10 transition-colors text-left"
+            >
+              <Palette className="h-4 w-4" />
+              <span>Theme &amp; Mode Settings</span>
+            </button>
+          )}
           {NAV_LINKS.map((item) => (
             <a
               key={item.href}

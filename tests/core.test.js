@@ -25,6 +25,13 @@ import {
   processTableRows,
   toggleSortRule,
 } from '../src/core/tableEngine.js';
+import {
+  DARK_THEMES,
+  LIGHT_THEMES,
+  THEME_MODES,
+  getThemeById,
+  getThemesForMode,
+} from '../src/core/themes.js';
 
 describe('authGuard (pure passcode & session engine)', () => {
   const testConfig = { passcode: 'TEST_PASS_1234', sessionTimeoutMinutes: 30 };
@@ -252,5 +259,18 @@ describe('tableEngine (sorting, filtering, pagination, exports)', () => {
 
     const json = buildJsonContent([{ id: 'ABC' }], false);
     expect(json).toBe('[{"id":"ABC"}]');
+  });
+});
+
+describe('themes (2 modes x 12 color themes)', () => {
+  it('provides exactly 12 unique Dark themes and 12 unique Light themes', () => {
+    expect(DARK_THEMES).toHaveLength(12);
+    expect(LIGHT_THEMES).toHaveLength(12);
+    expect(new Set(DARK_THEMES.map((t) => t.id)).size).toBe(12);
+    expect(new Set(LIGHT_THEMES.map((t) => t.id)).size).toBe(12);
+    expect(getThemesForMode(THEME_MODES.DARK)).toHaveLength(12);
+    expect(getThemesForMode(THEME_MODES.LIGHT)).toHaveLength(12);
+    expect(getThemeById(THEME_MODES.LIGHT, 'mint-breeze').name).toBe('Mint Breeze');
+    expect(getThemeById(THEME_MODES.DARK, 'nonexistent').id).toBe(DARK_THEMES[0].id);
   });
 });
