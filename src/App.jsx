@@ -78,7 +78,7 @@ export default function App() {
   return (
     <div
       style={cssVariables}
-      className="atmosphere-root min-h-screen relative text-slate-100 overflow-x-hidden"
+      className="atmosphere-root min-h-screen relative text-slate-100 overflow-x-clip"
     >
       {/* Fixed Adaptive Multi-Zone Aurora Backdrop */}
       <div

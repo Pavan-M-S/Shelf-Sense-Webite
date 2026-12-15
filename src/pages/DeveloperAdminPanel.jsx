@@ -369,7 +369,7 @@ export default function DeveloperAdminPanel({
   const activeMeta = COLLECTION_META[activeTab];
 
   return (
-    <main className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 pt-6 pb-20 space-y-6">
+    <main className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 pt-24 sm:pt-28 pb-20 space-y-6">
       {/* Top Admin Control Header Bar */}
       <section className="liquid-glass rounded-3xl p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="space-y-1.5">

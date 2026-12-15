@@ -301,7 +301,7 @@ export default function CustomerShowcase({
          ===================================================================== */}
       <section
         ref={registerSection('zone-a')}
-        className="relative pt-10 sm:pt-14 pb-16 sm:pb-24 px-4 sm:px-6 overflow-hidden"
+        className="relative pt-24 sm:pt-28 pb-16 sm:pb-24 px-4 sm:px-6 overflow-hidden"
       >
         {/* Subtle Animated Floating Book Outlines & RFID Rings */}
         <div

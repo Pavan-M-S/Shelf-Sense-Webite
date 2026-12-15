@@ -73,10 +73,10 @@ export default function Navbar({
   const badge = getConnectionBadge();
 
   return (
-    <header className="sticky top-0 z-40 px-3 sm:px-6 pt-3">
+    <header className="fixed top-0 inset-x-0 z-40 px-3 sm:px-6 pt-3 pointer-events-none">
       <nav
         aria-label="Primary Navigation"
-        className="liquid-glass-strong mx-auto max-w-7xl rounded-2xl px-4 sm:px-5 py-2.5 flex items-center justify-between gap-3"
+        className="pointer-events-auto liquid-glass-strong mx-auto max-w-7xl rounded-2xl px-4 sm:px-5 py-2.5 flex items-center justify-between gap-3"
       >
         {/* Left: Glowing Book-RFID Brand Emblem */}
         <a
@@ -239,7 +239,7 @@ export default function Navbar({
 
       {/* Mobile Nav Drawer */}
       {mode === 'customer' && mobileMenuOpen && (
-        <div className="lg:hidden mx-auto max-w-7xl mt-2 liquid-glass-strong rounded-2xl p-3 flex flex-col gap-1">
+        <div className="pointer-events-auto lg:hidden mx-auto max-w-7xl mt-2 liquid-glass-strong rounded-2xl p-3 flex flex-col gap-1">
           <div className="flex items-center justify-between px-3 py-2 border-b border-white/10 mb-1">
             <span className="font-mono text-[11px] text-slate-400">FIRESTORE STREAM</span>
             <span className={`font-mono text-[11px] font-semibold ${badge.textClass}`}>
