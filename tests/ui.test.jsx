@@ -87,6 +87,7 @@ const MOCK_TELEMETRY = {
   totalCommandLogs: 1,
   securityAlertCount: 0,
   latestLog: MOCK_LOGS[0],
+  sortedLogs: MOCK_LOGS,
   rackGroups: [
     {
       rack: 1,
@@ -123,6 +124,11 @@ describe('UI Components & Pages SSR Smoke Checks', () => {
     expect(html).toContain('T26839871');
     expect(html).toContain('SDG 4');
     expect(html).toContain('Geronimo Stilton');
+    expect(html).toContain('The Problem Today');
+    expect(html).toContain('The ShelfSense Solution');
+    expect(html).toContain('Key Advantages');
+    expect(html).toContain('Disadvantages &amp; Mitigations');
+    expect(html).toContain('Shelf Availability');
 
     // Strictly zero admin write controls in Customer View
     expect(html).not.toContain('Bulk Delete');
