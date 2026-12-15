@@ -133,10 +133,21 @@ export default function App() {
       }
     };
     window.addEventListener('keydown', handleKeyDown);
-    const handleSelectCustomerSection = (sectionId) => {
-    setCustomerSection(sectionId === 'tech' ? 'tech' : 'about');
+    const handleSelectCustomerSection = (sectionId, anchorId = null) => {
+    const nextSection = sectionId === 'tech' ? 'tech' : 'about';
+    setCustomerSection(nextSection);
     setMode('customer');
-    if (typeof window !== 'undefined') {
+    if (typeof window === 'undefined') return;
+    if (anchorId) {
+      window.setTimeout(() => {
+        const el = document.getElementById(anchorId);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } else {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+      }, 65);
+    } else {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
@@ -206,10 +217,21 @@ export default function App() {
     return saved;
   };
 
-  const handleSelectCustomerSection = (sectionId) => {
-    setCustomerSection(sectionId === 'tech' ? 'tech' : 'about');
+  const handleSelectCustomerSection = (sectionId, anchorId = null) => {
+    const nextSection = sectionId === 'tech' ? 'tech' : 'about';
+    setCustomerSection(nextSection);
     setMode('customer');
-    if (typeof window !== 'undefined') {
+    if (typeof window === 'undefined') return;
+    if (anchorId) {
+      window.setTimeout(() => {
+        const el = document.getElementById(anchorId);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } else {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+      }, 65);
+    } else {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };

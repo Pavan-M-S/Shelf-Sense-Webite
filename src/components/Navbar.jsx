@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  ChevronDown,
   Clock,
   Cpu,
   Lightbulb,
@@ -17,8 +18,33 @@ import {
 } from 'lucide-react';
 
 const PUBLIC_SECTIONS = [
-  { id: 'about', label: 'About Project', icon: Lightbulb },
-  { id: 'tech', label: 'Tech & Live Data', icon: Cpu },
+  {
+    id: 'about',
+    label: 'About Project',
+    icon: Lightbulb,
+    items: [
+      { anchor: 'top', title: 'Overview & Live KPIs', desc: 'Project summary & exhibition metrics' },
+      { anchor: 'problem-solution', title: 'Problem & Solution', desc: 'Why school libraries need ShelfSense' },
+      { anchor: 'where-used', title: 'Where It Can Be Used', desc: 'Schools, colleges, public & labs' },
+      { anchor: 'who-helps', title: 'Who It Helps', desc: 'Students, librarians & UN SDG 4.A' },
+      { anchor: 'how-it-works', title: 'How It Works (4 Steps)', desc: 'Tap-to-shelf patron journey' },
+      { anchor: 'pros-cons', title: 'Advantages & Limitations', desc: 'Judge evaluation & mitigations' },
+      { anchor: 'faq', title: 'Exhibition FAQ', desc: 'Common questions & answers' },
+    ],
+  },
+  {
+    id: 'tech',
+    label: 'Tech & Live Data',
+    icon: Cpu,
+    items: [
+      { anchor: 'smart-rack', title: 'Interactive Smart Rack', desc: 'Bottom-up shelves & WS2812B LED zones' },
+      { anchor: 'live-insights', title: 'Live Firestore Insights', desc: 'Availability %, rack breakdown & scans' },
+      { anchor: 'live-catalogue', title: 'Live Data Explorer', desc: 'Books, activity logs & masked patrons' },
+      { anchor: 'capabilities', title: 'Core Capabilities', desc: 'Offline NVS, FreeRTOS AMP & wear sync' },
+      { anchor: 'hardware', title: 'Hardware & GPIO Pins', desc: 'ESP32, RC522, 16×2 LCD & strip specs' },
+      { anchor: 'math-models', title: 'Mathematical Models', desc: '5-Tuple DFA, Spatial Hash & Delta Sync' },
+    ],
+  },
 ];
 
 export default function Navbar({
@@ -33,6 +59,8 @@ export default function Navbar({
   telemetry,
 }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [openMenuId, setOpenMenuId] = useState(null);
+  const closeMenuTimerRef = useRef(null);
   const [isOnline, setIsOnline] = useState(() =>
     typeof navigator !== 'undefined' && typeof navigator.onLine === 'boolean'
       ? navigator.onLine
@@ -69,8 +97,32 @@ export default function Navbar({
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
       clearInterval(timer);
+      if (closeMenuTimerRef.current) clearTimeout(closeMenuTimerRef.current);
     };
   }, []);
+
+  const openHoverMenu = (id) => {
+    if (closeMenuTimerRef.current) {
+      clearTimeout(closeMenuTimerRef.current);
+      closeMenuTimerRef.current = null;
+    }
+    setOpenMenuId(id);
+  };
+
+  const scheduleCloseMenu = () => {
+    if (closeMenuTimerRef.current) clearTimeout(closeMenuTimerRef.current);
+    closeMenuTimerRef.current = setTimeout(() => {
+      setOpenMenuId(null);
+    }, 150);
+  };
+
+  const handleJump = (sectionId, anchorId = null) => {
+    setOpenMenuId(null);
+    setMobileMenuOpen(false);
+    if (onSelectCustomerSection) {
+      onSelectCustomerSection(sectionId, anchorId);
+    }
+  };
 
   const getConnectionBadge = () => {
     if (!telemetry?.isConfigured) {
@@ -179,26 +231,71 @@ export default function Navbar({
           </div>
         </a>
 
-        {/* Center: 2-Part Public Switcher (About Project vs Tech & Live Data) or Admin Mode Status */}
+        {/* Center: 2-Part Public Switcher with Hover Sub-Heading Menus */}
         {mode === 'customer' ? (
           <div className="hidden md:flex items-center gap-1 rounded-full bg-white/[0.05] border border-white/15 p-1">
             {PUBLIC_SECTIONS.map((sec) => {
               const Icon = sec.icon;
               const active = customerSection === sec.id;
+              const menuOpen = openMenuId === sec.id;
               return (
-                <button
+                <div
                   key={sec.id}
-                  type="button"
-                  onClick={() => onSelectCustomerSection && onSelectCustomerSection(sec.id)}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all whitespace-nowrap ${
-                    active
-                      ? 'bg-gradient-to-r from-[#00f0ff] to-[#34d399] text-slate-950 shadow-cyan-pulse'
-                      : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
-                  }`}
+                  className="relative"
+                  onMouseEnter={() => openHoverMenu(sec.id)}
+                  onMouseLeave={scheduleCloseMenu}
                 >
-                  <Icon className="h-3.5 w-3.5" />
-                  <span>{sec.label}</span>
-                </button>
+                  <button
+                    type="button"
+                    aria-haspopup="true"
+                    aria-expanded={menuOpen}
+                    onClick={() => handleJump(sec.id)}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all whitespace-nowrap ${
+                      active
+                        ? 'bg-gradient-to-r from-[#00f0ff] to-[#34d399] text-slate-950 shadow-cyan-pulse'
+                        : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    <span>{sec.label}</span>
+                    <ChevronDown
+                      className={`h-3 w-3 transition-transform duration-200 ${
+                        menuOpen ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
+
+                  {/* Hover Sub-Headings Liquid Glass Dropdown Menu (pt-2.5 bridge prevents hover gap) */}
+                  {menuOpen && (
+                    <div className="absolute left-1/2 -translate-x-1/2 top-full pt-2.5 w-72 z-50">
+                      <div className="liquid-glass-strong rounded-2xl p-2 space-y-1">
+                        <div className="px-3 py-1.5 border-b border-white/10 flex items-center justify-between">
+                          <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-cyan-300">
+                            {sec.label}
+                          </span>
+                          <span className="font-mono text-[10px] text-slate-400">
+                            {sec.items.length} sections
+                          </span>
+                        </div>
+                        {sec.items.map((item) => (
+                          <button
+                            key={item.anchor}
+                            type="button"
+                            onClick={() => handleJump(sec.id, item.anchor)}
+                            className="w-full text-left rounded-xl px-3 py-2 hover:bg-white/[0.08] transition-colors group"
+                          >
+                            <div className="text-xs font-semibold text-white group-hover:text-cyan-300 transition-colors">
+                              {item.title}
+                            </div>
+                            <div className="text-[11px] text-slate-400 leading-snug">
+                              {item.desc}
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
               );
             })}
           </div>
@@ -362,22 +459,32 @@ export default function Navbar({
             const Icon = sec.icon;
             const active = customerSection === sec.id;
             return (
-              <button
-                key={sec.id}
-                type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  if (onSelectCustomerSection) onSelectCustomerSection(sec.id);
-                }}
-                className={`flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-left transition-colors ${
-                  active
-                    ? 'bg-gradient-to-r from-[#00f0ff]/25 to-[#34d399]/20 text-white border border-cyan-300/40'
-                    : 'text-slate-200 hover:bg-white/10'
-                }`}
-              >
-                <Icon className="h-4 w-4 text-cyan-300" />
-                <span>{sec.label}</span>
-              </button>
+              <div key={sec.id} className="space-y-1">
+                <button
+                  type="button"
+                  onClick={() => handleJump(sec.id)}
+                  className={`w-full flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-left transition-colors ${
+                    active
+                      ? 'bg-gradient-to-r from-[#00f0ff]/25 to-[#34d399]/20 text-white border border-cyan-300/40'
+                      : 'text-slate-200 hover:bg-white/10'
+                  }`}
+                >
+                  <Icon className="h-4 w-4 text-cyan-300" />
+                  <span>{sec.label}</span>
+                </button>
+                <div className="pl-5 grid grid-cols-1 gap-0.5 border-l border-white/10 ml-3">
+                  {sec.items.map((item) => (
+                    <button
+                      key={item.anchor}
+                      type="button"
+                      onClick={() => handleJump(sec.id, item.anchor)}
+                      className="text-left rounded-lg px-2.5 py-1 text-xs text-slate-300 hover:text-white hover:bg-white/[0.06]"
+                    >
+                      {item.title}
+                    </button>
+                  ))}
+                </div>
+              </div>
             );
           })}
         </div>

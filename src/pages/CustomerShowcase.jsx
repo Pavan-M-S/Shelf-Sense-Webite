@@ -616,7 +616,7 @@ export default function CustomerShowcase({
 
         <div className="relative mx-auto max-w-7xl space-y-16">
           {/* Exhibition Pitch Summary & Real-World Problem vs. Solution */}
-          <div className="reveal-on-scroll space-y-10">
+          <div id="problem-solution" className="reveal-on-scroll space-y-10 scroll-mt-24">
             <div className="max-w-3xl space-y-3">
               <div className="inline-flex items-center gap-2 font-mono text-xs font-semibold uppercase tracking-widest text-cyan-300">
                 <Lightbulb className="h-4 w-4" />
@@ -676,7 +676,7 @@ export default function CustomerShowcase({
             </div>
 
             {/* Where ShelfSense Can Be Used */}
-            <div className="space-y-4">
+            <div id="where-used" className="space-y-4 scroll-mt-24">
               <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
                 <div>
                   <p className="font-mono text-xs font-semibold uppercase tracking-widest text-emerald-300">
@@ -707,7 +707,7 @@ export default function CustomerShowcase({
             </div>
 
             {/* Who It Helps (3 Impact Cards) */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
+            <div id="who-helps" className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5 scroll-mt-24">
               {IMPACT_AUDIENCES.map((aud) => {
                 const Icon = aud.icon;
                 return (
@@ -736,7 +736,7 @@ export default function CustomerShowcase({
           </div>
 
           {/* Asymmetric 4-Step Operational Flow & Key Metrics */}
-          <div className="reveal-on-scroll grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          <div id="how-it-works" className="reveal-on-scroll grid grid-cols-1 lg:grid-cols-12 gap-8 items-start scroll-mt-24">
             <div className="lg:col-span-5 space-y-4">
               <p className="font-mono text-xs font-semibold uppercase tracking-widest text-cyan-300">
                 • HOW IT HELPS IN PRACTICE
@@ -910,7 +910,7 @@ export default function CustomerShowcase({
           </div>
 
           {/* Advantages & Honest Limitations (Judge Evaluation Matrix) */}
-          <div className="reveal-on-scroll grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div id="pros-cons" className="reveal-on-scroll grid grid-cols-1 lg:grid-cols-2 gap-5 scroll-mt-24">
             <div className="liquid-glass rounded-3xl p-6 space-y-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
@@ -1145,7 +1145,7 @@ export default function CustomerShowcase({
 
           {/* Visually Appealing Live Firestore Insights Strip */}
           {!telemetry.hasError && (
-            <div className="reveal-on-scroll grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <div id="live-insights" className="reveal-on-scroll grid grid-cols-1 lg:grid-cols-3 gap-4 scroll-mt-24">
               {/* Card 1: Live Availability Gauge */}
               <div className="liquid-glass rounded-3xl p-5 space-y-3">
                 <div className="flex items-center justify-between">
@@ -1293,7 +1293,7 @@ export default function CustomerShowcase({
           ZONE D — WARM OBSIDIAN-GRAPHITE: BENTO GRID, HARDWARE, MATH & FAQ
          ===================================================================== */}
       <section
-        id="hardware"
+        id="tech-architecture"
         ref={registerSection('zone-d')}
         className="relative py-20 sm:py-24 px-4 sm:px-6 overflow-hidden border-t border-white/[0.06] scroll-mt-20"
       >
@@ -1304,7 +1304,7 @@ export default function CustomerShowcase({
 
         <div className="relative mx-auto max-w-7xl space-y-20">
           {/* 6-Card Core Capabilities Bento Grid */}
-          <div className="reveal-on-scroll space-y-8">
+          <div id="capabilities" className="reveal-on-scroll space-y-8 scroll-mt-24">
             <div className="max-w-2xl">
               <p className="font-mono text-xs font-semibold uppercase tracking-widest text-cyan-300">
                 • CORE CAPABILITIES
@@ -1343,7 +1343,7 @@ export default function CustomerShowcase({
           </div>
 
           {/* Hardware Architecture Cards */}
-          <div className="reveal-on-scroll space-y-8">
+          <div id="hardware" className="reveal-on-scroll space-y-8 scroll-mt-24">
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
               <div>
                 <p className="font-mono text-xs font-semibold uppercase tracking-widest text-emerald-300">
