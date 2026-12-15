@@ -41,6 +41,9 @@ ShelfSense prevents library misplacement and streamlines circulation using:
    npm run build
    ```
 
+### Hosting Deployment (Vercel / Netlify)
+Because `src/config/secrets.local.js` is gitignored, hosted builds won't include it automatically. Add all variables listed in `.env.example` (`VITE_ADMIN_PASSCODE`, `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_PROJECT_ID`, etc.) to your hosting provider's **Environment Variables** and redeploy.
+
 ---
 
 ## Cross-Platform React Native Readiness

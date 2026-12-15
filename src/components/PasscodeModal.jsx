@@ -100,16 +100,22 @@ export default function PasscodeModal({
               <span>Local Secrets File Not Configured</span>
             </div>
             <p className="text-xs leading-relaxed text-amber-100/85">
-              Passcode authentication reads exclusively from the gitignored local secrets file so
-              credentials are never exposed in source control.
+              Passcode authentication reads from the gitignored local secrets file locally, or{' '}
+              <code className="font-mono text-cyan-200">VITE_ADMIN_PASSCODE</code> on deployed
+              hosts (Vercel / Netlify).
             </p>
-            <div className="rounded-xl bg-black/55 border border-white/10 p-3 font-mono text-[11px] text-cyan-200 overflow-x-auto">
-              cp src/config/secrets.example.js src/config/secrets.local.js
+            <div className="rounded-xl bg-black/55 border border-white/10 p-3 font-mono text-[11px] text-cyan-200 overflow-x-auto space-y-1">
+              <div># Local development:</div>
+              <div>cp src/config/secrets.example.js src/config/secrets.local.js</div>
             </div>
-            <p className="text-[11px] text-slate-300">
-              Update <code className="font-mono text-cyan-300">ADMIN_CONFIG.passcode</code> inside{' '}
-              <code className="font-mono text-cyan-300">src/config/secrets.local.js</code>, then
-              reload.
+            <p className="text-[11px] text-slate-300 leading-relaxed">
+              For <strong className="text-white">local</strong> runs, set{' '}
+              <code className="font-mono text-cyan-300">ADMIN_CONFIG.passcode</code> inside{' '}
+              <code className="font-mono text-cyan-300">src/config/secrets.local.js</code>. For{' '}
+              <strong className="text-white">Vercel / Netlify</strong> deployments, add{' '}
+              <code className="font-mono text-cyan-300">VITE_ADMIN_PASSCODE</code> and{' '}
+              <code className="font-mono text-cyan-300">VITE_FIREBASE_*</code> in Project
+              Environment Variables and redeploy.
             </p>
           </div>
         ) : (

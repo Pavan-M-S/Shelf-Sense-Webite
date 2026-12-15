@@ -16,25 +16,46 @@ export function resolveLocalConfig() {
     localModule = null;
   }
 
-  let env = {};
+  // Direct static `import.meta.env.VITE_*` property accesses are required so Vite
+  // statically inlines Environment Variables during `vite build` (e.g. on Vercel/Netlify).
+  let envApiKey = '';
+  let envAuthDomain = '';
+  let envProjectId = '';
+  let envStorageBucket = '';
+  let envMessagingSenderId = '';
+  let envAppId = '';
+  let envMeasurementId = '';
+  let envAdminPasscode = '';
+  let envAdminTimeout = '';
+  let envRegion = '';
   try {
-    env = import.meta.env || {};
+    envApiKey = import.meta.env.VITE_FIREBASE_API_KEY || '';
+    envAuthDomain = import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || '';
+    envProjectId = import.meta.env.VITE_FIREBASE_PROJECT_ID || '';
+    envStorageBucket = import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || '';
+    envMessagingSenderId = import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '';
+    envAppId = import.meta.env.VITE_FIREBASE_APP_ID || '';
+    envMeasurementId = import.meta.env.VITE_FIREBASE_MEASUREMENT_ID || '';
+    envAdminPasscode = import.meta.env.VITE_ADMIN_PASSCODE || '';
+    envAdminTimeout = import.meta.env.VITE_ADMIN_SESSION_TIMEOUT_MINUTES || '';
+    envRegion = import.meta.env.VITE_FIRESTORE_REGION || '';
   } catch {
-    env = {};
+    // Non-Vite environment (e.g., React Native / Node)
   }
 
   const firebaseFromFile = localModule?.FIREBASE_CONFIG || null;
-  const firebaseFromEnv = env.VITE_FIREBASE_API_KEY && env.VITE_FIREBASE_PROJECT_ID
-    ? {
-        apiKey: env.VITE_FIREBASE_API_KEY,
-        authDomain: env.VITE_FIREBASE_AUTH_DOMAIN || `${env.VITE_FIREBASE_PROJECT_ID}.firebaseapp.com`,
-        projectId: env.VITE_FIREBASE_PROJECT_ID,
-        storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET || `${env.VITE_FIREBASE_PROJECT_ID}.firebasestorage.app`,
-        messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID || '',
-        appId: env.VITE_FIREBASE_APP_ID || '',
-        measurementId: env.VITE_FIREBASE_MEASUREMENT_ID || '',
-      }
-    : null;
+  const firebaseFromEnv =
+    envApiKey && envProjectId
+      ? {
+          apiKey: envApiKey,
+          authDomain: envAuthDomain || `${envProjectId}.firebaseapp.com`,
+          projectId: envProjectId,
+          storageBucket: envStorageBucket || `${envProjectId}.firebasestorage.app`,
+          messagingSenderId: envMessagingSenderId,
+          appId: envAppId,
+          measurementId: envMeasurementId,
+        }
+      : null;
 
   const firebaseConfig = firebaseFromFile || firebaseFromEnv;
   const hasValidFirebase = Boolean(
@@ -44,21 +65,21 @@ export function resolveLocalConfig() {
       !String(firebaseConfig.apiKey).startsWith('YOUR_')
   );
 
-  const adminConfig = localModule?.ADMIN_CONFIG || (
-    env.VITE_ADMIN_PASSCODE
+  const adminConfig =
+    localModule?.ADMIN_CONFIG ||
+    (envAdminPasscode
       ? {
-          passcode: env.VITE_ADMIN_PASSCODE,
-          sessionTimeoutMinutes: Number(env.VITE_ADMIN_SESSION_TIMEOUT_MINUTES) || 60,
+          passcode: envAdminPasscode,
+          sessionTimeoutMinutes: Number(envAdminTimeout) || 60,
         }
-      : null
-  );
+      : null);
 
   return {
     hasLocalSecretsFile: Boolean(localModule),
     hasValidFirebase,
     firebaseConfig,
     adminConfig,
-    region: env.VITE_FIRESTORE_REGION || 'eur3',
+    region: envRegion || 'eur3',
   };
 }
 
