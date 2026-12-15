@@ -72,6 +72,15 @@ export default function App() {
     themeId: themePref.themeId,
   });
 
+  // Sync theme variables onto :root so portals/modals/scrollbars always reflect active theme
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const rootStyle = document.documentElement.style;
+    for (const [key, value] of Object.entries(cssVariables)) {
+      rootStyle.setProperty(key, value);
+    }
+  }, [cssVariables]);
+
   // Automatically drop back to read-only Customer mode if session expires or locks
   useEffect(() => {
     if (!adminAuth.isUnlocked && mode === 'admin') {

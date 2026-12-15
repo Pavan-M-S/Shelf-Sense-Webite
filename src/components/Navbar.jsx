@@ -116,10 +116,10 @@ export default function Navbar({
   const badge = getConnectionBadge();
 
   return (
-    <header className="fixed top-0 inset-x-0 z-40 px-3 sm:px-6 pt-3 pointer-events-none">
+    <header className="fixed top-0 inset-x-0 z-40 px-3 sm:px-5 pt-3 pointer-events-none">
       <nav
         aria-label="Primary Navigation"
-        className="pointer-events-auto liquid-glass-strong mx-auto max-w-7xl rounded-2xl px-4 sm:px-5 py-2.5 flex items-center justify-between gap-3"
+        className="pointer-events-auto liquid-glass-strong mx-auto max-w-7xl w-full rounded-2xl px-3 sm:px-4 py-2 flex items-center justify-between gap-2"
       >
         {/* Left: Glowing Book-RFID Brand Emblem */}
         <a
@@ -130,12 +130,12 @@ export default function Navbar({
               onNavigateMode('customer');
             }
           }}
-          className="flex items-center gap-3 group focus:outline-none"
+          className="flex items-center gap-2.5 shrink-0 group focus:outline-none"
         >
-          <div className="relative flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-400/20 via-emerald-400/10 to-transparent border border-cyan-300/30 shadow-cyan-pulse">
+          <div className="relative flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-400/20 via-emerald-400/10 to-transparent border border-cyan-300/30 shadow-cyan-pulse">
             <svg
               viewBox="0 0 32 32"
-              className="h-6 w-6 text-cyan-300 transition-transform duration-300 group-hover:scale-105"
+              className="h-5 w-5 text-cyan-300 transition-transform duration-300 group-hover:scale-105"
               fill="none"
               aria-hidden="true"
             >
@@ -160,36 +160,36 @@ export default function Navbar({
               <circle cx="19" cy="16" r="1.2" fill="#00f0ff" />
             </svg>
           </div>
-          <div className="leading-tight">
-            <div className="flex items-center gap-2">
-              <span className="font-bold tracking-tight text-white text-base sm:text-lg">
+          <div className="leading-tight whitespace-nowrap">
+            <div className="flex items-center gap-1.5">
+              <span className="font-bold tracking-tight text-white text-base">
                 Shelf<span className="text-[#00f0ff]">Sense</span>
               </span>
-              <span className="hidden md:inline-flex items-center rounded-md bg-white/5 border border-white/10 px-1.5 py-0.5 font-mono text-[10px] text-cyan-200/80">
+              <span className="hidden 2xl:inline-flex items-center rounded-md bg-white/5 border border-white/10 px-1.5 py-0.5 font-mono text-[10px] text-cyan-200/80">
                 13.56 MHz
               </span>
             </div>
-            <p className="hidden sm:block text-[11px] text-slate-400 tracking-wide">
-              Epic Crafterz • Smart Library Rack
+            <p className="hidden 2xl:block text-[10px] text-slate-400 tracking-wide">
+              Epic Crafterz • Smart Library
             </p>
           </div>
         </a>
 
         {/* Center: Smooth-scroll section links (Customer) or Mode Status (Admin) */}
         {mode === 'customer' ? (
-          <div className="hidden lg:flex items-center gap-0.5 xl:gap-1">
+          <div className="hidden lg:flex items-center gap-0.5 min-w-0">
             {NAV_LINKS.map((item) => (
               <a
                 key={item.href}
                 href={item.href}
-                className="rounded-lg px-2 xl:px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white hover:bg-white/[0.07] transition-colors whitespace-nowrap"
+                className="rounded-lg px-2 py-1.5 text-xs font-medium text-slate-300 hover:text-white hover:bg-white/[0.07] transition-colors whitespace-nowrap"
               >
                 {item.label}
               </a>
             ))}
           </div>
         ) : (
-          <div className="hidden md:flex items-center gap-2 rounded-full bg-emerald-500/10 border border-emerald-400/25 px-3.5 py-1.5">
+          <div className="hidden md:flex items-center gap-2 rounded-full bg-emerald-500/10 border border-emerald-400/25 px-3 py-1 whitespace-nowrap">
             <ShieldCheck className="h-4 w-4 text-emerald-300" />
             <span className="font-mono text-xs font-semibold tracking-wider text-emerald-200">
               ADMIN WRITE MODE UNLOCKED
@@ -197,18 +197,18 @@ export default function Navbar({
           </div>
         )}
 
-        {/* Right: Online/Offline + Live Clock + Firestore Status Pill + Admin Access */}
-        <div className="flex items-center gap-2 shrink-0">
+        {/* Right: Online/Offline + Live Clock + Firestore Status Pill + Themes + Admin Access */}
+        <div className="flex items-center gap-1.5 shrink-0">
           {/* Online / Offline & Live Time Pill */}
           <div
             title={isOnline ? 'Network Online • Live Local Time' : 'Network Offline • Local Time'}
-            className="hidden md:inline-flex items-center gap-2 rounded-full bg-white/[0.05] border border-white/15 px-3 py-1.5 whitespace-nowrap"
+            className="hidden xl:inline-flex items-center gap-1.5 rounded-full bg-white/[0.05] border border-white/15 px-2.5 py-1 whitespace-nowrap"
           >
-            <span className="inline-flex items-center gap-1.5">
+            <span className="inline-flex items-center gap-1">
               {isOnline ? (
-                <Wifi className="h-3.5 w-3.5 text-emerald-300" />
+                <Wifi className="h-3 w-3 text-emerald-300" />
               ) : (
-                <WifiOff className="h-3.5 w-3.5 text-rose-400" />
+                <WifiOff className="h-3 w-3 text-rose-400" />
               )}
               <span
                 className={`font-mono text-[10px] font-bold tracking-wider ${
@@ -219,7 +219,7 @@ export default function Navbar({
               </span>
             </span>
             <span className="h-3 w-px bg-white/15" aria-hidden="true" />
-            <span className="inline-flex items-center gap-1 font-mono text-[11px] font-medium text-slate-200 tabular-nums">
+            <span className="inline-flex items-center gap-1 font-mono text-[10px] font-medium text-slate-200 tabular-nums">
               <Clock className="h-3 w-3 text-cyan-300" />
               {liveTime}
             </span>
@@ -233,7 +233,7 @@ export default function Navbar({
                   ).toLocaleTimeString()}`
                 : 'Cloud Firestore Real-Time Stream'
             }
-            className="hidden sm:inline-flex items-center gap-2 rounded-full bg-white/[0.05] border border-white/15 px-3 py-1.5 whitespace-nowrap"
+            className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-white/[0.05] border border-white/15 px-2.5 py-1 whitespace-nowrap"
           >
             <span className="relative flex h-2 w-2">
               {badge.pulse && (
@@ -244,7 +244,7 @@ export default function Navbar({
               <span className={`relative inline-flex rounded-full h-2 w-2 ${badge.dotClass}`} />
             </span>
             <Radio className="h-3 w-3 text-slate-400" />
-            <span className={`font-mono text-[11px] font-semibold tracking-wider ${badge.textClass}`}>
+            <span className={`font-mono text-[10px] font-semibold tracking-wider ${badge.textClass}`}>
               {badge.label}
             </span>
           </div>
@@ -256,10 +256,10 @@ export default function Navbar({
               onClick={onOpenThemeSettings}
               title="Appearance & Themes (Dark/Light • 12 Color Palettes)"
               aria-label="Open theme settings"
-              className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] border border-white/15 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-white/15 transition-colors whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-1.5 rounded-full bg-white/[0.06] border border-white/15 p-2 xl:px-2.5 xl:py-1 text-xs font-medium text-slate-200 hover:bg-white/15 transition-colors whitespace-nowrap"
             >
               <Palette className="h-3.5 w-3.5 text-cyan-300" />
-              <span className="hidden xl:inline">Themes</span>
+              <span className="hidden 2xl:inline">Themes</span>
             </button>
           )}
 
@@ -267,7 +267,7 @@ export default function Navbar({
             <button
               type="button"
               onClick={onOpenPasscodeModal}
-              className="inline-flex items-center gap-2 rounded-full px-3.5 sm:px-4 py-1.5 text-xs font-semibold text-slate-950 bg-gradient-to-r from-[#00f0ff] to-[#34d399] hover:brightness-110 active:scale-[0.98] transition-all shadow-cyan-pulse"
+              className="inline-flex items-center gap-1.5 rounded-full px-3 sm:px-3.5 py-1.5 text-xs font-semibold text-slate-950 bg-gradient-to-r from-[#00f0ff] to-[#34d399] hover:brightness-110 active:scale-[0.98] transition-all shadow-cyan-pulse whitespace-nowrap"
             >
               <Lock className="h-3.5 w-3.5" />
               <span>Admin Access</span>

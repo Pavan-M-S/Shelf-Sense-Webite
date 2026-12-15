@@ -207,6 +207,44 @@
 }
 
 /* =========================================================================
+   Dynamic Color Theme Accent Bindings (Applies to all 12 Dark + 12 Light)
+   ========================================================================= */
+.text-cyan-300,
+.text-cyan-200,
+.text-\[\#00f0ff\] {
+  color: var(--theme-accent-ink, #67f7ff) !important;
+}
+
+.hero-gradient-text {
+  background-image: linear-gradient(
+    to right,
+    var(--theme-accent, #00f0ff),
+    var(--theme-accent-ink, #a5f3fc),
+    var(--theme-accent-2, #34d399)
+  ) !important;
+}
+
+.bg-gradient-to-r.from-\[\#00f0ff\] {
+  background-image: linear-gradient(
+    135deg,
+    var(--theme-accent, #00f0ff),
+    var(--theme-accent-2, #34d399)
+  ) !important;
+}
+
+.shadow-cyan-pulse {
+  box-shadow: 0 0 28px -4px var(--glass-glow, rgba(0, 240, 255, 0.45)) !important;
+}
+
+.border-cyan-300\/30,
+.border-cyan-300\/35,
+.border-cyan-300\/45,
+.border-cyan-300\/50,
+.border-cyan-300\/55 {
+  border-color: var(--glass-accent-border, rgba(130, 248, 255, 0.35)) !important;
+}
+
+/* =========================================================================
    Light Mode Adaptive Liquid Glass & High-Contrast Palette Overrides
    ========================================================================= */
 html[data-theme-mode="light"],
@@ -214,6 +252,10 @@ html[data-theme-mode="light"] body {
   color-scheme: light;
   background-color: #eef6ff;
   color: #0f172a;
+}
+
+html[data-theme-mode="light"] .bg-gradient-to-r.from-\[\#00f0ff\] {
+  color: #ffffff !important;
 }
 
 html[data-theme-mode="light"] .hero-gradient-text {
