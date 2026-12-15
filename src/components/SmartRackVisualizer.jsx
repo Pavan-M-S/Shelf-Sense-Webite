@@ -185,8 +185,6 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false, 
                     const isZoneLit = previewLitSlot === slotKey;
                     const bookCount = shelfGroup.books.length;
                     const isDense = bookCount >= 5;
-                    const gridCols =
-                      bookCount <= 1 ? 1 : Math.min(bookCount, 6);
 
                     return (
                       <div
@@ -207,13 +205,8 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false, 
                           }`}
                         />
 
-                        {/* Upright Books Evenly Filling the Shelf Width Based on Firestore Count */}
-                        <div
-                          className="min-h-[152px] grid items-end gap-2.5 sm:gap-3 pt-2 pb-3"
-                          style={{
-                            gridTemplateColumns: `repeat(${gridCols}, minmax(0, 1fr))`,
-                          }}
-                        >
+                        {/* Upright Books: evenly spaced at realistic book proportions for <=3, auto-shrinking for excess books */}
+                        <div className="min-h-[152px] flex items-end justify-evenly gap-2 sm:gap-3 pt-2 pb-3">
                           {shelfGroup.books.map((book) => {
                             const isSelected = selectedBook?.id === book.id;
                             return (
@@ -222,7 +215,7 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false, 
                                 type="button"
                                 onClick={() => handleSelectBook(book)}
                                 title={`${book.name} (${book.id})`}
-                                className={`group relative w-full h-[140px] sm:h-[148px] rounded-xl border text-left flex flex-col justify-between transition-all duration-200 hover:-translate-y-1.5 focus:outline-none ${
+                                className={`group relative flex-1 min-w-0 max-w-[126px] h-[140px] sm:h-[148px] rounded-xl border text-left flex flex-col justify-between transition-all duration-200 hover:-translate-y-1.5 focus:outline-none ${
                                   isDense ? 'p-2' : 'p-2.5 sm:p-3'
                                 } ${
                                   isSelected
