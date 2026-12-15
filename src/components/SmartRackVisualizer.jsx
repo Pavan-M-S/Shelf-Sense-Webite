@@ -183,11 +183,15 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false, 
                   {bottomUpShelves.map((shelfGroup) => {
                     const slotKey = `${rackGroup.rack}-${shelfGroup.shelf}`;
                     const isZoneLit = previewLitSlot === slotKey;
+                    const bookCount = shelfGroup.books.length;
+                    const isDense = bookCount >= 5;
+                    const gridCols =
+                      bookCount <= 1 ? 1 : Math.min(bookCount, 6);
 
                     return (
                       <div
                         key={slotKey}
-                        className={`relative px-4 pt-5 pb-3 transition-all duration-300 ${
+                        className={`relative px-3.5 sm:px-4 pt-5 pb-3 transition-all duration-300 ${
                           isZoneLit
                             ? 'bg-gradient-to-b from-emerald-500/[0.13] via-emerald-500/[0.05] to-black/30'
                             : 'bg-gradient-to-b from-white/[0.03] to-black/25'
@@ -203,8 +207,13 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false, 
                           }`}
                         />
 
-                        {/* Upright Books Standing Side-by-Side on Shelf */}
-                        <div className="min-h-[152px] flex flex-wrap items-end gap-3 pt-2 pb-3">
+                        {/* Upright Books Evenly Filling the Shelf Width Based on Firestore Count */}
+                        <div
+                          className="min-h-[152px] grid items-end gap-2.5 sm:gap-3 pt-2 pb-3"
+                          style={{
+                            gridTemplateColumns: `repeat(${gridCols}, minmax(0, 1fr))`,
+                          }}
+                        >
                           {shelfGroup.books.map((book) => {
                             const isSelected = selectedBook?.id === book.id;
                             return (
@@ -213,7 +222,9 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false, 
                                 type="button"
                                 onClick={() => handleSelectBook(book)}
                                 title={`${book.name} (${book.id})`}
-                                className={`group relative w-[84px] sm:w-[92px] h-[138px] sm:h-[146px] rounded-lg border text-left flex flex-col justify-between p-2.5 transition-all duration-200 hover:-translate-y-1.5 focus:outline-none ${
+                                className={`group relative w-full h-[140px] sm:h-[148px] rounded-xl border text-left flex flex-col justify-between transition-all duration-200 hover:-translate-y-1.5 focus:outline-none ${
+                                  isDense ? 'p-2' : 'p-2.5 sm:p-3'
+                                } ${
                                   isSelected
                                     ? 'border-cyan-300 bg-gradient-to-b from-cyan-400/25 to-cyan-950/60 shadow-cyan-pulse -translate-y-1.5'
                                     : book.active
@@ -224,7 +235,7 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false, 
                                 {/* Left Book Binding Spine Accent */}
                                 <span
                                   aria-hidden="true"
-                                  className={`absolute inset-y-1.5 left-1 w-1 rounded-full ${
+                                  className={`absolute inset-y-2 left-1.5 w-1 rounded-full ${
                                     isSelected
                                       ? 'bg-cyan-300'
                                       : book.active
@@ -234,7 +245,7 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false, 
                                 />
 
                                 {/* Top Status Icon */}
-                                <div className="pl-2 flex items-center justify-between gap-1">
+                                <div className="pl-2.5 flex items-center justify-between gap-1">
                                   <span
                                     className={`font-mono text-[9px] font-bold uppercase ${
                                       book.active ? 'text-emerald-300' : 'text-amber-300'
@@ -250,13 +261,17 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false, 
                                 </div>
 
                                 {/* Upright Book Title */}
-                                <p className="pl-2 text-[11px] font-semibold text-white leading-tight line-clamp-4 break-words">
+                                <p
+                                  className={`pl-2.5 font-semibold text-white leading-snug line-clamp-4 break-words ${
+                                    isDense ? 'text-[10.5px]' : 'text-xs'
+                                  }`}
+                                >
                                   {book.name || 'Book'}
                                 </p>
 
                                 {/* Bottom RFID Tag Mini Chip */}
-                                <div className="pl-2 pt-1 border-t border-white/10">
-                                  <span className="block font-mono text-[8.5px] text-slate-300 truncate">
+                                <div className="pl-2.5 pt-1.5 border-t border-white/10">
+                                  <span className="block font-mono text-[9px] text-slate-300 truncate">
                                     {book.id}
                                   </span>
                                 </div>
