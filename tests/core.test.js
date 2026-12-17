@@ -117,6 +117,23 @@ describe('schemas (exact Firestore normalization & validators)', () => {
       name: 'Geronimo Stilton',
       rack: 1,
       shelf: 2,
+      slot: null,
+    });
+
+    const pinnedBook = normalizeDocument(COLLECTION_NAMES.BOOKS, '53DF90CD530001', {
+      active: true,
+      title: 'Physics Reference',
+      shelf: 1,
+      rack: 1,
+      slot: 2,
+    });
+    expect(pinnedBook).toEqual({
+      id: '53DF90CD530001',
+      active: true,
+      name: 'Physics Reference',
+      shelf: 1,
+      rack: 1,
+      slot: 2,
     });
 
     const student = normalizeDocument(COLLECTION_NAMES.STUDENTS, 'C94B8554', {
@@ -129,19 +146,32 @@ describe('schemas (exact Firestore normalization & validators)', () => {
       name: 'S.Abdul Rehan',
     });
 
-    const log = normalizeDocument(COLLECTION_NAMES.LIBRARY_LOGS, '2026-11-10_100908', {
-      bookTitle: 'Geronimo Stilton',
-      bookUID: 'F10F7E05',
-      eventType: 'BOOK_PROCESSED',
-      loginTime: '2026-11-10 10:09:05',
-      rack: 1,
-      shelf: 1,
-      statusNote: 'Student authenticated & book mapped to Shelf 1, Rack 1',
-      studentName: 'S.Abdul Rehan',
-      studentUID: 'C94B8554',
-      timestamp: '2026-11-10 10:09:08',
-    });
-    expect(log.eventType).toBe('BOOK_PROCESSED');
+    const log = normalizeDocument(
+      COLLECTION_NAMES.LIBRARY_LOGS_SUCCESSFUL,
+      '2026-11-10_100908',
+      {
+        bookTitle: 'Geronimo Stilton',
+        bookUID: 'F10F7E05',
+        bookScanStatus: 'SUCCESS',
+        eventType: 'BOOK_RETURNED',
+        action: 'Book Scan & Return Successful',
+        loginTime: '2026-11-10 10:09:05',
+        rack: 1,
+        shelf: 1,
+        returnStatus: 'RETURNED_SWITCH_ACTIVE',
+        switchInfo: 'SW#1 (GPIO32 S1R1#1) -> PRESENT',
+        statusNote: 'Book placed physically on limit switch',
+        studentName: 'S.Abdul Rehan',
+        studentUID: 'C94B8554',
+        studentScanStatus: 'SUCCESS',
+        timestamp: '2026-11-10 10:09:08',
+      }
+    );
+    expect(log._collectionPath).toBe('library_logs/records/successful');
+    expect(log.category).toBe('successful');
+    expect(log.eventType).toBe('BOOK_RETURNED');
+    expect(log.returnStatus).toBe('RETURNED_SWITCH_ACTIVE');
+    expect(log.switchInfo).toContain('SW#1');
     expect(log.rack).toBe(1);
 
     const cmd = normalizeDocument(COLLECTION_NAMES.COMMANDS_LOG, '2026-11-09_230617', {
@@ -172,9 +202,11 @@ describe('schemas (exact Firestore normalization & validators)', () => {
       name: '  Clean Architecture  ',
       rack: 1,
       shelf: 2,
+      slot: '',
       active: true,
     });
     expect(validBook.ok).toBe(true);
+    expect(validBook.hasSlot).toBe(false);
     expect(validBook.id).toBe('53DD90CD530001');
     expect(validBook.payload).toEqual({
       active: true,
@@ -183,15 +215,42 @@ describe('schemas (exact Firestore normalization & validators)', () => {
       shelf: 2,
     });
 
-    const invalidBook = validateBookInput({ uid: 'bad!', name: '', rack: 0, shelf: -1 });
+    const pinnedValidBook = validateBookInput({
+      uid: '53DF90CD530001',
+      name: 'Embedded C',
+      shelf: 1,
+      rack: 1,
+      slot: 3,
+      active: true,
+    });
+    expect(pinnedValidBook.ok).toBe(true);
+    expect(pinnedValidBook.hasSlot).toBe(true);
+    expect(pinnedValidBook.payload.slot).toBe(3);
+
+    const invalidBook = validateBookInput({
+      uid: 'bad!',
+      name: '',
+      rack: 0,
+      shelf: -1,
+      slot: 7,
+    });
     expect(invalidBook.ok).toBe(false);
     expect(invalidBook.errors.uid).toBeTruthy();
     expect(invalidBook.errors.name).toBeTruthy();
     expect(invalidBook.errors.rack).toBeTruthy();
     expect(invalidBook.errors.shelf).toBeTruthy();
+    expect(invalidBook.errors.slot).toBeTruthy();
 
     expect(validateStudentInput({ uid: '37e09604', name: 'Shivank', active: true }).ok).toBe(true);
     expect(validateLibraryLogUpdate({ eventType: '', statusNote: 'ok' }).ok).toBe(false);
+    expect(
+      validateLibraryLogUpdate({
+        eventType: 'BOOK_RETURNED',
+        action: 'Verified return',
+        returnStatus: 'RETURNED_SWITCH_ACTIVE',
+        statusNote: 'SW#1 -> PRESENT',
+      }).ok
+    ).toBe(true);
   });
 });
 
@@ -244,6 +303,44 @@ describe('tableEngine (sorting, filtering, pagination, exports)', () => {
     ]);
     expect(sortedNatural.pageRows.length).toBe(2);
     expect(sortedNatural.pageCount).toBe(2);
+  });
+
+  it('filters split library_logs by category and returnStatus facets', () => {
+    const logs = [
+      {
+        id: '2026-11-10_100908',
+        category: 'successful',
+        eventType: 'BOOK_RETURNED',
+        returnStatus: 'RETURNED_SWITCH_ACTIVE',
+        switchInfo: 'SW#1 (GPIO32 S1R1#1) -> PRESENT',
+        rack: 1,
+        shelf: 1,
+      },
+      {
+        id: '2026-11-10_101500',
+        category: 'unsuccessful',
+        eventType: 'BOOK_NOT_RETURNED',
+        returnStatus: 'NOT_RETURNED_TIMEOUT',
+        switchInfo: 'SW#1 (GPIO32 S1R1#1) -> EMPTY (18s Timeout)',
+        rack: 1,
+        shelf: 1,
+      },
+    ];
+
+    const filtered = processTableRows(logs, {
+      collectionName: COLLECTION_NAMES.LIBRARY_LOGS,
+      filters: { category: 'unsuccessful', returnStatus: 'NOT_RETURNED_TIMEOUT' },
+      page: 1,
+      pageSize: 10,
+    });
+
+    expect(filtered.filteredCount).toBe(1);
+    expect(filtered.pageRows[0].id).toBe('2026-11-10_101500');
+    expect(filtered.facetOptions.categories).toEqual(['successful', 'unsuccessful']);
+    expect(filtered.facetOptions.returnStatuses).toEqual([
+      'NOT_RETURNED_TIMEOUT',
+      'RETURNED_SWITCH_ACTIVE',
+    ]);
   });
 
   it('exports RFC-4180 CSV and JSON cleanly', () => {

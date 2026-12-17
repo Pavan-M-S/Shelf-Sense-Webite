@@ -37,7 +37,7 @@ const WORKFLOW_STEPS = [
     title: 'Student ID Tap',
     badge: 'S0 → S1',
     detail:
-      'Patron taps a passive MIFARE Classic 1K student card against the 13.56 MHz RC522 SPI reader (3.3V rail). Core 1 authenticates the UID in under 50 ms against NVS ROM ("students").',
+      'Patron taps a passive MIFARE Classic 1K student card against the 13.56 MHz RC522 SPI reader (3.3V rail). Core 1 authenticates the UID in under 50 ms against NVS ROM ("students") and queues STUDENT_SCAN_SUCCESS.',
     hardware: 'RC522 (3.3V SPI) • Green LED (GPIO 25)',
   },
   {
@@ -45,7 +45,7 @@ const WORKFLOW_STEPS = [
     title: 'Book RFID Scan (18s Window)',
     badge: 'f(uid) → (S, R)',
     detail:
-      'Within the 18-second non-blocking session window, patron scans the book tag. Spatial Coordinate Hash maps the UID to its exact (Shelf, Rack) in NVS ROM ("books").',
+      'Within the 18-second non-blocking session window, patron scans the book tag. Spatial Coordinate Hash resolves (Shelf, Rack) and optional Limit Switch slot (1–4) in NVS ROM ("books").',
     hardware: 'MIFARE 1K Book Tag • NVS Flash Lookup',
   },
   {
@@ -53,16 +53,16 @@ const WORKFLOW_STEPS = [
     title: 'WS2812B Zone & 16×2 LCD Guidance',
     badge: 'GPIO 13 • 0x27 LCD',
     detail:
-      'The exact 15-LED segment for the target shelf lights up on the 60-LED WS2812B strip (Zones 1–4) while the 16×2 I2C LCD scrolls the full book title and displays Shelf:X Rack:Y.',
+      'The target 15-LED segment lights up on the 60-LED WS2812B strip while the 16×2 I2C LCD scrolls the full book title, coordinates, and live 18s placement countdown for wired bays.',
     hardware: 'WS2812B 60-LED Strip (GPIO 13) • 16×2 I2C LCD',
   },
   {
     step: '04',
-    title: 'Audio-Visual Confirm & Cloud Sync',
-    badge: 'CORE 0 → FIRESTORE',
+    title: 'Limit-Switch Confirm & Split Sync',
+    badge: 'SW#1–4 → FIRESTORE',
     detail:
-      'Green LED (GPIO 25) and Active Buzzer (GPIO 27) chirp confirmation while Core 0 dispatches the library_logs event asynchronously to Cloud Firestore (or 20-record off_logs NVS buffer if offline).',
-    hardware: 'Buzzer (GPIO 27) • FreeRTOS FIFO • LAN Dashboard :8080',
+      'When the book presses its target physical limit switch (PRESENT within 18s), BOOK_RETURNED logs to library_logs/records/successful; missed returns log BOOK_NOT_RETURNED (unsuccessful) and scan anomalies log to anonymous.',
+    hardware: 'Limit Switches (SW#1–4) • Buzzer (GPIO 27) • Core 0 Sync',
   },
 ];
 
@@ -96,15 +96,15 @@ const CAPABILITIES = [
     title: 'Dual-Core FreeRTOS Multiprocessing',
     tag: 'AMP Core 1 + Core 0',
     description:
-      'Core 1 (Priority 3) runs zero-latency RC522 polling, LCD, strip & LAN Dashboard (:8080); Core 0 (Priority 1) handles Firebase Auth, 60s diff sync & 15s offline flush.',
+      'Core 1 (Priority 3) runs zero-latency RC522 polling, limit-switch debouncing, strip & LCD UI; Core 0 (Priority 1) handles Firebase Auth, 20s idle diff sync & 15s offline flush.',
     accent: 'indigo',
   },
   {
     icon: ShieldAlert,
-    title: 'Security & 18s Timeout Alerts',
-    tag: 'SECURITY_ALERT',
+    title: 'Security & Return Verification Alerts',
+    tag: '3-Stream Audit',
     description:
-      'Triggers a 2-second rapid Red LED (GPIO 26) + Buzzer (GPIO 27) emergency alarm on unregistered/suspended tags and logs SECURITY_ALERT or SESSION_TIMEOUT events.',
+      'Routes verified returns to successful, 18s missed placements (BOOK_NOT_RETURNED) to unsuccessful, and WRONG_TAG_ORDER, suspended cards, or SECURITY_ALERT alarms to anonymous.',
     accent: 'amber',
   },
   {
@@ -112,7 +112,7 @@ const CAPABILITIES = [
     title: 'Set-Difference Flash Wear Levelling',
     tag: 'Δ Delta Sync',
     description:
-      'Computes the symmetric set difference Δ between Firestore and NVS ROM every 60s (idle) and post-round so only changed records trigger Flash writes.',
+      'Computes the symmetric set difference Δ between Firestore and NVS ROM every 20s (idle) and post-round so only changed records trigger Flash writes.',
     accent: 'emerald',
   },
 ];
@@ -143,23 +143,23 @@ const HARDWARE_SPECS = [
     rail: 'External 5V / MB102',
   },
   {
-    name: 'Green & Red Status LEDs',
-    role: 'Visual Feedback Indicators',
-    spec: 'Green LED (GPIO 25) & Red LED (GPIO 26) paired with 220Ω current-limiting resistors',
-    rail: '3.3V GPIO (220Ω)',
+    name: 'Limit Switches (SW#1–4)',
+    role: 'Physical Return Sensors',
+    spec: 'Mechanical micro-switches wired to bay slots SW#1–3 (S1 R1) & SW#4 (S1 R2) confirming PRESENT vs EMPTY within 18s',
+    rail: '3.3V Pull-Up GPIO',
   },
   {
-    name: 'Active Piezo Buzzer',
-    role: 'Audio Feedback & Alarms',
-    spec: 'GPIO 27 • Synchronized success chirps, standard alerts & 10-pulse 2s emergency security alarm',
-    rail: '3.3V GPIO / Common GND',
+    name: 'Status LEDs & Active Buzzer',
+    role: 'Audio-Visual Feedback',
+    spec: 'Green LED (GPIO 25), Red LED (GPIO 26) via 220Ω resistors & Active Piezo Buzzer (GPIO 27) for chirps & 2s alarms',
+    rail: '3.3V GPIO (220Ω)',
   },
 ];
 
 const FAQ_ITEMS = [
   {
-    q: 'How does ShelfSense guide patrons directly to the exact shelf and rack?',
-    a: 'When an authenticated student scans a book tag within the 18-second session window, Core 1 resolves the spatial coordinates f(uid) → (Shelf, Rack) in under 50 ms from NVS Flash, illuminates the corresponding 15-LED zone on the 60-LED WS2812B strip (GPIO 13), and scrolls the title alongside "Shelf:X  Rack:Y" on the 16×2 I2C LCD.',
+    q: 'How does ShelfSense verify whether a scanned book was actually placed on the shelf?',
+    a: 'After an authenticated patron scans a book tag, Core 1 lights the target WS2812B LED zone, scrolls "Shelf:X Rack:Y" on the 16×2 I2C LCD, and monitors wired physical limit switches (SW#1–4) for 18 seconds. Pressing the target switch logs BOOK_RETURNED under library_logs/records/successful; failing to place it within 18s logs BOOK_NOT_RETURNED under library_logs/records/unsuccessful.',
   },
   {
     q: 'What happens if the school library loses Wi-Fi connectivity?',
@@ -171,7 +171,7 @@ const FAQ_ITEMS = [
   },
   {
     q: 'How does Symmetric Set-Difference Sync protect the ESP32 Flash memory?',
-    a: 'Instead of rewriting the entire catalog on every sync cycle, Core 0 computes Δ = (C \\ R) ∪ (R \\ C) ∪ {x ∈ C ∩ R | state_C(x) ≠ state_R(x)} during 60s idle checks and post-round syncs, writing only changed records to NVS Flash.',
+    a: 'Instead of rewriting the entire catalog on every sync cycle, Core 0 computes Δ = (C \\ R) ∪ (R \\ C) ∪ {x ∈ C ∩ R | state_C(x) ≠ state_R(x)} during 20s idle checks and post-round syncs, writing only changed records to NVS Flash.',
   },
   {
     q: 'Can public visitors modify books, students, or logs from this portal?',
@@ -265,8 +265,8 @@ const LIMITATIONS_LIST = [
     mitigation: 'Mitigated by an angled ergonomic scan pad and an 18-second guided book-scan window.',
   },
   {
-    issue: 'LED Guidance Without Physical Locks',
-    mitigation: 'Directs patrons visually to the right zone; mechanical slot sensors can be added to spare GPIOs in v2.',
+    issue: 'Selective Limit-Switch Coverage (SW#1–4 Wired Bays)',
+    mitigation: 'Physical limit switches verify book presence on SW#1–3 (S1 R1) & SW#4 (S1 R2); unwired bays log GUIDANCE_ONLY_NO_SWITCH and scale onto spare GPIOs.',
   },
   {
     issue: 'Initial Book Tagging Effort',
@@ -375,6 +375,12 @@ export default function CustomerShowcase({
 
   const books = collections[COLLECTION_NAMES.BOOKS]?.data || [];
   const students = collections[COLLECTION_NAMES.STUDENTS]?.data || [];
+  const successfulLogs =
+    collections[COLLECTION_NAMES.LIBRARY_LOGS_SUCCESSFUL]?.data || [];
+  const unsuccessfulLogs =
+    collections[COLLECTION_NAMES.LIBRARY_LOGS_UNSUCCESSFUL]?.data || [];
+  const anonymousLogs =
+    collections[COLLECTION_NAMES.LIBRARY_LOGS_ANONYMOUS]?.data || [];
   const libraryLogs = collections[COLLECTION_NAMES.LIBRARY_LOGS]?.data || [];
 
   const activeStep = WORKFLOW_STEPS[activeStepIdx];
@@ -386,8 +392,23 @@ export default function CustomerShowcase({
       count: books.length,
     },
     {
+      id: COLLECTION_NAMES.LIBRARY_LOGS_SUCCESSFUL,
+      label: 'Successful Returns',
+      count: successfulLogs.length,
+    },
+    {
+      id: COLLECTION_NAMES.LIBRARY_LOGS_UNSUCCESSFUL,
+      label: 'Not Returned',
+      count: unsuccessfulLogs.length,
+    },
+    {
+      id: COLLECTION_NAMES.LIBRARY_LOGS_ANONYMOUS,
+      label: 'Alerts & Errors',
+      count: anonymousLogs.length,
+    },
+    {
       id: COLLECTION_NAMES.LIBRARY_LOGS,
-      label: 'Recent Library Activity',
+      label: 'All Activity',
       count: libraryLogs.length,
     },
     {
@@ -407,11 +428,16 @@ export default function CustomerShowcase({
         defaultSort: [{ key: 'rack', direction: 'asc' }],
       };
     }
-    if (activeTab === COLLECTION_NAMES.LIBRARY_LOGS) {
+    const isLogTab =
+      activeTab === COLLECTION_NAMES.LIBRARY_LOGS ||
+      activeTab === COLLECTION_NAMES.LIBRARY_LOGS_SUCCESSFUL ||
+      activeTab === COLLECTION_NAMES.LIBRARY_LOGS_UNSUCCESSFUL ||
+      activeTab === COLLECTION_NAMES.LIBRARY_LOGS_ANONYMOUS;
+    if (isLogTab) {
       return {
-        rows: libraryLogs,
-        columns: COLLECTION_COLUMNS[COLLECTION_NAMES.LIBRARY_LOGS],
-        loading: collections[COLLECTION_NAMES.LIBRARY_LOGS]?.loading,
+        rows: collections[activeTab]?.data || [],
+        columns: COLLECTION_COLUMNS[activeTab],
+        loading: collections[activeTab]?.loading,
         maskUidKeys: ['studentUID'],
         defaultSort: [{ key: 'timestamp', direction: 'desc' }],
       };
@@ -423,7 +449,7 @@ export default function CustomerShowcase({
       maskUidKeys: ['id'],
       defaultSort: [{ key: 'name', direction: 'asc' }],
     };
-  }, [activeTab, books, collections, libraryLogs, students]);
+  }, [activeTab, books, collections, students]);
 
   return (
     <main ref={revealContainerRef} id="top" className="relative z-10 pb-20">
@@ -1138,13 +1164,21 @@ export default function CustomerShowcase({
                 <span>Cloud Firestore Sync Blocked ({telemetry.errorMessage})</span>
               </div>
               <p className="text-xs sm:text-sm text-rose-100/85 leading-relaxed">
-                Your Firebase project (<code className="font-mono text-white">{telemetry.projectId || 'shelf-sense-f86ba'}</code>) rejected the read request—most commonly because 30-day Test Mode rules expired. Update <strong className="text-white">Firebase Console → Firestore Database → Rules</strong> to allow reads/writes for ShelfSense.
+                {telemetry.logsError && !telemetry.booksError ? (
+                  <>
+                    Project <code className="font-mono text-white">{telemetry.projectId || 'shelf-sense-f86ba'}</code> rejected reads on <code className="font-mono text-white">library_logs/records/*</code>. Ensure <strong className="text-white">Firestore Rules</strong> include recursive <code className="font-mono text-cyan-200">match /library_logs/&#123;document=**&#125;</code> alongside <code className="font-mono text-cyan-200">book_names</code> and <code className="font-mono text-cyan-200">student_names</code>.
+                  </>
+                ) : (
+                  <>
+                    Your Firebase project (<code className="font-mono text-white">{telemetry.projectId || 'shelf-sense-f86ba'}</code>) rejected the read request. Update <strong className="text-white">Firebase Console → Firestore Database → Rules</strong> to allow reads/writes for ShelfSense.
+                  </>
+                )}
               </p>
             </div>
           )}
 
           {/* Visually Appealing Live Firestore Insights Strip */}
-          {!telemetry.hasError && (
+          {!telemetry.booksError && (
             <div id="live-insights" className="reveal-on-scroll grid grid-cols-1 lg:grid-cols-3 gap-4 scroll-mt-24">
               {/* Card 1: Live Availability Gauge */}
               <div className="liquid-glass rounded-3xl p-5 space-y-3">
@@ -1208,34 +1242,55 @@ export default function CustomerShowcase({
 
               {/* Card 3: Live Latest Scans Feed */}
               <div className="liquid-glass rounded-3xl p-5 space-y-2.5">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-emerald-300">
                     <Clock className="h-4 w-4" />
                     Latest Live Scans
                   </span>
-                  <span className="font-mono text-xs text-slate-400">
+                  <span className="font-mono text-[11px] text-slate-400">
                     {telemetry.totalLibraryLogs} total
                   </span>
                 </div>
-                {(telemetry.sortedLogs || []).length === 0 ? (
+                {telemetry.logsError ? (
+                  <p className="text-xs text-rose-200/90 leading-relaxed">
+                    Waiting for Firestore Rules update on <code className="font-mono text-white">library_logs/&#123;document=**&#125;</code> ({telemetry.logsError}).
+                  </p>
+                ) : (telemetry.sortedLogs || []).length === 0 ? (
                   <p className="text-xs text-slate-400">No RFID transactions recorded yet.</p>
                 ) : (
                   <div className="space-y-2">
-                    {(telemetry.sortedLogs || []).slice(0, 2).map((log) => (
-                      <div key={log.id} className="rounded-xl bg-black/35 border border-white/10 px-3 py-2 flex items-center justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="text-xs font-semibold text-white truncate">
-                            {log.bookTitle || log.eventType}
-                          </p>
-                          <p className="text-[11px] text-slate-400 truncate">
-                            {log.studentName || 'Patron'} • S{log.shelf ?? '—'} R{log.rack ?? '—'}
-                          </p>
+                    {(telemetry.sortedLogs || []).slice(0, 2).map((log) => {
+                      const cat = String(log.category || '').toLowerCase();
+                      const pillClass =
+                        cat === 'anonymous' || log.eventType === 'SECURITY_ALERT'
+                          ? 'bg-rose-500/15 border-rose-400/35 text-rose-200'
+                          : cat === 'unsuccessful' || log.eventType === 'BOOK_NOT_RETURNED'
+                          ? 'bg-amber-400/15 border-amber-400/30 text-amber-200'
+                          : 'bg-emerald-400/15 border-emerald-400/30 text-emerald-300';
+                      return (
+                        <div
+                          key={`${log._collectionPath || 'log'}-${log.id}`}
+                          className="rounded-xl bg-black/35 border border-white/10 px-3 py-2 flex items-center justify-between gap-2"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-white truncate">
+                              {log.action || log.bookTitle || log.eventType}
+                            </p>
+                            <p className="text-[11px] text-slate-400 truncate">
+                              {log.studentName || 'Patron'} • S{log.shelf ?? 0} R{log.rack ?? 0}
+                              {log.switchInfo && log.switchInfo !== 'None'
+                                ? ` • ${log.switchInfo}`
+                                : ''}
+                            </p>
+                          </div>
+                          <span
+                            className={`shrink-0 rounded-full border px-2 py-0.5 font-mono text-[9px] font-semibold ${pillClass}`}
+                          >
+                            {log.eventType}
+                          </span>
                         </div>
-                        <span className="shrink-0 rounded-full bg-emerald-400/15 border border-emerald-400/30 px-2 py-0.5 font-mono text-[9px] font-semibold text-emerald-300">
-                          {log.eventType}
-                        </span>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>

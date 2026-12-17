@@ -26,6 +26,8 @@ import {
   COLLECTION_META,
   COLLECTION_NAMES,
   LIBRARY_EVENT_TYPES,
+  RETURN_STATUS_TYPES,
+  isLibraryLogCollection,
 } from '../core/schemas.js';
 import {
   DARK_THEMES,
@@ -39,7 +41,26 @@ import {
 const ADMIN_TABS = [
   { id: COLLECTION_NAMES.BOOKS, label: 'Books', keyName: 'book_names' },
   { id: COLLECTION_NAMES.STUDENTS, label: 'Students', keyName: 'student_names' },
-  { id: COLLECTION_NAMES.LIBRARY_LOGS, label: 'Library Logs', keyName: 'library_logs' },
+  {
+    id: COLLECTION_NAMES.LIBRARY_LOGS_SUCCESSFUL,
+    label: 'Successful Logs',
+    keyName: 'library_logs/records/successful',
+  },
+  {
+    id: COLLECTION_NAMES.LIBRARY_LOGS_UNSUCCESSFUL,
+    label: 'Unsuccessful Logs',
+    keyName: 'library_logs/records/unsuccessful',
+  },
+  {
+    id: COLLECTION_NAMES.LIBRARY_LOGS_ANONYMOUS,
+    label: 'Anonymous & Alerts',
+    keyName: 'library_logs/records/anonymous',
+  },
+  {
+    id: COLLECTION_NAMES.LIBRARY_LOGS,
+    label: 'All Library Logs',
+    keyName: 'library_logs/records/all',
+  },
   { id: COLLECTION_NAMES.COMMANDS_LOG, label: 'Commands Log', keyName: 'commands-log' },
 ];
 
@@ -69,8 +90,9 @@ export default function DeveloperAdminPanel({
   const [bookForm, setBookForm] = useState({
     uid: '',
     name: '',
-    rack: '1',
     shelf: '1',
+    rack: '1',
+    slot: '',
     active: true,
   });
 
@@ -114,11 +136,12 @@ export default function DeveloperAdminPanel({
       const createdId = await actions.createBook({
         uid: bookForm.uid,
         name: bookForm.name,
-        rack: Number(bookForm.rack),
         shelf: Number(bookForm.shelf),
+        rack: Number(bookForm.rack),
+        slot: bookForm.slot,
         active: bookForm.active,
       });
-      setBookForm({ uid: '', name: '', rack: '1', shelf: '1', active: true });
+      setBookForm({ uid: '', name: '', shelf: '1', rack: '1', slot: '', active: true });
       setBookFormOpen(false);
       notify('success', `Added book "${createdId}" to Firestore book_names.`);
     } catch (err) {
@@ -145,12 +168,14 @@ export default function DeveloperAdminPanel({
 
   // ---- Inline Edit Start & Save ----
   const handleStartEdit = (row) => {
-    setEditingRowId(row.id);
+    const rowKey = row._collectionPath ? `${row._collectionPath}::${row.id}` : row.id;
+    setEditingRowId(rowKey);
     if (activeTab === COLLECTION_NAMES.BOOKS) {
       setEditDraft({
         name: row.name,
-        rack: String(row.rack ?? 1),
         shelf: String(row.shelf ?? 1),
+        rack: String(row.rack ?? 1),
+        slot: row.slot ? String(row.slot) : '',
         active: Boolean(row.active),
       });
     } else if (activeTab === COLLECTION_NAMES.STUDENTS) {
@@ -158,9 +183,11 @@ export default function DeveloperAdminPanel({
         name: row.name,
         active: Boolean(row.active),
       });
-    } else if (activeTab === COLLECTION_NAMES.LIBRARY_LOGS) {
+    } else if (isLibraryLogCollection(activeTab)) {
       setEditDraft({
         eventType: row.eventType,
+        action: row.action ?? '',
+        returnStatus: row.returnStatus ?? 'N/A',
         statusNote: row.statusNote,
       });
     }
@@ -171,8 +198,9 @@ export default function DeveloperAdminPanel({
       if (activeTab === COLLECTION_NAMES.BOOKS) {
         await actions.updateBook(row.id, {
           name: editDraft.name,
-          rack: Number(editDraft.rack),
           shelf: Number(editDraft.shelf),
+          rack: Number(editDraft.rack),
+          slot: editDraft.slot,
           active: Boolean(editDraft.active),
         });
       } else if (activeTab === COLLECTION_NAMES.STUDENTS) {
@@ -180,15 +208,21 @@ export default function DeveloperAdminPanel({
           name: editDraft.name,
           active: Boolean(editDraft.active),
         });
-      } else if (activeTab === COLLECTION_NAMES.LIBRARY_LOGS) {
-        await actions.updateLibraryLog(row.id, {
-          eventType: editDraft.eventType,
-          statusNote: editDraft.statusNote,
-        });
+      } else if (isLibraryLogCollection(activeTab)) {
+        await actions.updateLibraryLog(
+          row.id,
+          {
+            eventType: editDraft.eventType,
+            action: editDraft.action,
+            returnStatus: editDraft.returnStatus,
+            statusNote: editDraft.statusNote,
+          },
+          row._collectionPath || activeTab
+        );
       }
       setEditingRowId(null);
       setEditDraft({});
-      notify('success', `Updated document "${row.id}" in ${activeTab}.`);
+      notify('success', `Updated document "${row.id}" in ${row._collectionPath || activeTab}.`);
     } catch (err) {
       notify('error', err?.message || 'Failed to save changes.');
     }
@@ -213,16 +247,22 @@ export default function DeveloperAdminPanel({
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
     try {
-      const { mode, ids } = deleteTarget;
+      const { mode, ids, rows: targetRows } = deleteTarget;
       if (activeTab === COLLECTION_NAMES.BOOKS) {
         if (mode === 'single') await actions.deleteBook(ids[0]);
         else await actions.bulkDeleteBooks(ids);
       } else if (activeTab === COLLECTION_NAMES.STUDENTS) {
         if (mode === 'single') await actions.deleteStudent(ids[0]);
         else await actions.bulkDeleteStudents(ids);
-      } else if (activeTab === COLLECTION_NAMES.LIBRARY_LOGS) {
-        if (mode === 'single') await actions.deleteLibraryLog(ids[0]);
-        else await actions.bulkDeleteLibraryLogs(ids);
+      } else if (isLibraryLogCollection(activeTab)) {
+        if (mode === 'single') {
+          await actions.deleteLibraryLog(
+            ids[0],
+            targetRows?.[0]?._collectionPath || activeTab
+          );
+        } else {
+          await actions.bulkDeleteLibraryLogs(targetRows || ids, activeTab);
+        }
       } else if (activeTab === COLLECTION_NAMES.COMMANDS_LOG) {
         if (mode === 'single') await actions.deleteCommandLog(ids[0]);
         else await actions.bulkDeleteCommandLogs(ids);
@@ -282,6 +322,24 @@ export default function DeveloperAdminPanel({
               </td>
             );
           }
+          if (activeTab === COLLECTION_NAMES.BOOKS && col.key === 'slot') {
+            return (
+              <td key={col.key} className="px-4 py-2.5">
+                <select
+                  aria-label="Edit limit switch slot"
+                  value={editDraft.slot ?? ''}
+                  onChange={(e) => setEditDraft((d) => ({ ...d, slot: e.target.value }))}
+                  className="w-24 rounded-lg bg-black/60 border border-cyan-400/50 px-2 py-1 font-mono text-xs text-white focus:outline-none"
+                >
+                  <option value="">Auto</option>
+                  <option value="1">SW #1</option>
+                  <option value="2">SW #2</option>
+                  <option value="3">SW #3</option>
+                  <option value="4">SW #4</option>
+                </select>
+              </td>
+            );
+          }
           if (activeTab === COLLECTION_NAMES.STUDENTS && col.key === 'name') {
             return (
               <td key={col.key} className="px-4 py-2.5">
@@ -311,7 +369,7 @@ export default function DeveloperAdminPanel({
               </td>
             );
           }
-          if (activeTab === COLLECTION_NAMES.LIBRARY_LOGS && col.key === 'eventType') {
+          if (isLibraryLogCollection(activeTab) && col.key === 'eventType') {
             return (
               <td key={col.key} className="px-4 py-2.5">
                 <input
@@ -329,7 +387,36 @@ export default function DeveloperAdminPanel({
               </td>
             );
           }
-          if (activeTab === COLLECTION_NAMES.LIBRARY_LOGS && col.key === 'statusNote') {
+          if (isLibraryLogCollection(activeTab) && col.key === 'action') {
+            return (
+              <td key={col.key} className="px-4 py-2.5">
+                <input
+                  type="text"
+                  value={editDraft.action ?? ''}
+                  onChange={(e) => setEditDraft((d) => ({ ...d, action: e.target.value }))}
+                  className="w-full min-w-[180px] rounded-lg bg-black/60 border border-cyan-400/50 px-2.5 py-1 text-xs text-white focus:outline-none"
+                />
+              </td>
+            );
+          }
+          if (isLibraryLogCollection(activeTab) && col.key === 'returnStatus') {
+            return (
+              <td key={col.key} className="px-4 py-2.5">
+                <select
+                  value={editDraft.returnStatus ?? 'N/A'}
+                  onChange={(e) => setEditDraft((d) => ({ ...d, returnStatus: e.target.value }))}
+                  className="w-44 rounded-lg bg-black/60 border border-cyan-400/50 px-2 py-1 font-mono text-xs text-white focus:outline-none"
+                >
+                  {RETURN_STATUS_TYPES.map((rs) => (
+                    <option key={rs} value={rs}>
+                      {rs}
+                    </option>
+                  ))}
+                </select>
+              </td>
+            );
+          }
+          if (isLibraryLogCollection(activeTab) && col.key === 'statusNote') {
             return (
               <td key={col.key} className="px-4 py-2.5">
                 <input
@@ -376,7 +463,7 @@ export default function DeveloperAdminPanel({
   };
 
   const defaultSort = useMemo(() => {
-    if (activeTab === COLLECTION_NAMES.LIBRARY_LOGS || activeTab === COLLECTION_NAMES.COMMANDS_LOG) {
+    if (isLibraryLogCollection(activeTab) || activeTab === COLLECTION_NAMES.COMMANDS_LOG) {
       return [{ key: 'timestamp', direction: 'desc' }];
     }
     if (activeTab === COLLECTION_NAMES.BOOKS) {
@@ -630,7 +717,7 @@ export default function DeveloperAdminPanel({
       )}
 
       {/* Collection Switcher Tabs with Live Document Badges */}
-      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
         {ADMIN_TABS.map((tab) => {
           const colState = collections[tab.id];
           const count = colState?.data?.length ?? 0;
@@ -745,7 +832,7 @@ export default function DeveloperAdminPanel({
                 <input
                   type="text"
                   required
-                  placeholder="e.g. 53129DCD530001"
+                  placeholder="e.g. 53DF90CD530001"
                   value={bookForm.uid}
                   onChange={(e) =>
                     setBookForm((f) => ({ ...f, uid: e.target.value.toUpperCase() }))
@@ -754,9 +841,9 @@ export default function DeveloperAdminPanel({
                 />
               </div>
 
-              <div className="lg:col-span-4">
+              <div className="lg:col-span-3">
                 <label className="block font-mono text-[10px] uppercase text-slate-400 mb-1">
-                  Book Title
+                  Book Title (`name`)
                 </label>
                 <input
                   type="text"
@@ -770,7 +857,22 @@ export default function DeveloperAdminPanel({
 
               <div className="lg:col-span-1">
                 <label className="block font-mono text-[10px] uppercase text-slate-400 mb-1">
-                  Rack
+                  Shelf (1L/2R)
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={999}
+                  required
+                  value={bookForm.shelf}
+                  onChange={(e) => setBookForm((f) => ({ ...f, shelf: e.target.value }))}
+                  className="w-full rounded-xl bg-black/60 border border-white/15 px-3 py-2 font-mono text-xs text-white focus:outline-none focus:border-cyan-400"
+                />
+              </div>
+
+              <div className="lg:col-span-1">
+                <label className="block font-mono text-[10px] uppercase text-slate-400 mb-1">
+                  Rack (1B/2T)
                 </label>
                 <input
                   type="number"
@@ -785,17 +887,20 @@ export default function DeveloperAdminPanel({
 
               <div className="lg:col-span-1">
                 <label className="block font-mono text-[10px] uppercase text-slate-400 mb-1">
-                  Shelf
+                  Slot (Opt)
                 </label>
-                <input
-                  type="number"
-                  min={1}
-                  max={999}
-                  required
-                  value={bookForm.shelf}
-                  onChange={(e) => setBookForm((f) => ({ ...f, shelf: e.target.value }))}
-                  className="w-full rounded-xl bg-black/60 border border-white/15 px-3 py-2 font-mono text-xs text-white focus:outline-none focus:border-cyan-400"
-                />
+                <select
+                  aria-label="Limit Switch Slot (optional)"
+                  value={bookForm.slot}
+                  onChange={(e) => setBookForm((f) => ({ ...f, slot: e.target.value }))}
+                  className="w-full rounded-xl bg-black/60 border border-white/15 px-2 py-2 font-mono text-xs text-white focus:outline-none focus:border-cyan-400"
+                >
+                  <option value="">Auto</option>
+                  <option value="1">SW #1</option>
+                  <option value="2">SW #2</option>
+                  <option value="3">SW #3</option>
+                  <option value="4">SW #4</option>
+                </select>
               </div>
 
               <div className="lg:col-span-1">
@@ -826,6 +931,11 @@ export default function DeveloperAdminPanel({
                 </button>
               </div>
             </div>
+            <p className="font-mono text-[10px] text-slate-400">
+              ESP32 Schema: <code className="text-cyan-300">shelf</code> (1=Left, 2=Right) •{' '}
+              <code className="text-cyan-300">rack</code> (1=Bottom, 2=Top) • Optional{' '}
+              <code className="text-cyan-300">slot</code> pins limit switch SW #1–4 (1–3=S1R1, 4=S1R2; omit for Auto).
+            </p>
           </form>
         )}
 
@@ -939,13 +1049,15 @@ export default function DeveloperAdminPanel({
             setDeleteTarget({
               mode: 'single',
               ids: [row.id],
-              label: row.name || row.bookTitle || row.command || row.id,
+              rows: [row],
+              label: row.name || row.action || row.bookTitle || row.command || row.id,
             })
           }
-          onBulkDelete={(ids) =>
+          onBulkDelete={(ids, selectedRows) =>
             setDeleteTarget({
               mode: 'bulk',
               ids,
+              rows: selectedRows || ids.map((id) => ({ id })),
               label: `${ids.length} selected documents`,
             })
           }

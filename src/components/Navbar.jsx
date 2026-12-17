@@ -41,7 +41,7 @@ const PUBLIC_SECTIONS = [
       { anchor: 'live-insights', title: 'Live Firestore Insights', desc: 'Availability %, rack breakdown & scans' },
       { anchor: 'live-catalogue', title: 'Live Data Explorer', desc: 'Books, activity logs & masked patrons' },
       { anchor: 'capabilities', title: 'Core Capabilities', desc: 'Offline NVS, FreeRTOS AMP & wear sync' },
-      { anchor: 'hardware', title: 'Hardware & GPIO Pins', desc: 'ESP32, RC522, 16×2 LCD & strip specs' },
+      { anchor: 'hardware', title: 'Hardware & GPIO Pins', desc: 'ESP32, RC522, limit switches & strip' },
       { anchor: 'math-models', title: 'Mathematical Models', desc: '5-Tuple DFA, Spatial Hash & Delta Sync' },
     ],
   },

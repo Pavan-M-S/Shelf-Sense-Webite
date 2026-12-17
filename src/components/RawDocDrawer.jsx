@@ -81,7 +81,7 @@ export default function RawDocDrawer({ doc, collectionName, onClose, maskUidKeys
             </div>
             <div className="min-w-0">
               <p className="font-mono text-[10px] uppercase tracking-widest text-cyan-300">
-                {collectionName} • {meta.idLabel}
+                {doc._collectionPath || collectionName} • {meta.idLabel}
               </p>
               <h3 className="text-sm sm:text-base font-bold text-white font-mono truncate">
                 {displayId}

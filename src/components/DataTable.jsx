@@ -77,7 +77,9 @@ export default function DataTable({
     active: 'all',
     rack: 'all',
     shelf: 'all',
+    category: 'all',
     eventType: 'all',
+    returnStatus: 'all',
     executionStatus: 'all',
     systemMode: 'all',
   });
@@ -99,7 +101,9 @@ export default function DataTable({
       active: 'all',
       rack: 'all',
       shelf: 'all',
+      category: 'all',
       eventType: 'all',
+      returnStatus: 'all',
       executionStatus: 'all',
       systemMode: 'all',
     });
@@ -167,7 +171,9 @@ export default function DataTable({
       filters.active !== 'all' ||
       filters.rack !== 'all' ||
       filters.shelf !== 'all' ||
+      filters.category !== 'all' ||
       filters.eventType !== 'all' ||
+      filters.returnStatus !== 'all' ||
       filters.executionStatus !== 'all' ||
       filters.systemMode !== 'all'
   );
@@ -178,7 +184,9 @@ export default function DataTable({
       active: 'all',
       rack: 'all',
       shelf: 'all',
+      category: 'all',
       eventType: 'all',
+      returnStatus: 'all',
       executionStatus: 'all',
       systemMode: 'all',
     });
@@ -201,27 +209,30 @@ export default function DataTable({
     });
   };
 
-  const pageIds = processed.pageRows.map((r) => r.id);
+  const getRowSelectionKey = (row) =>
+    row?._collectionPath ? `${row._collectionPath}::${row.id}` : String(row?.id ?? '');
+
+  const pageIds = processed.pageRows.map((r) => getRowSelectionKey(r));
   const allPageSelected =
-    pageIds.length > 0 && pageIds.every((id) => selectedIds.has(id));
+    pageIds.length > 0 && pageIds.every((key) => selectedIds.has(key));
 
   const toggleSelectPage = () => {
     setSelectedIds((prev) => {
       const next = new Set(prev);
       if (allPageSelected) {
-        pageIds.forEach((id) => next.delete(id));
+        pageIds.forEach((key) => next.delete(key));
       } else {
-        pageIds.forEach((id) => next.add(id));
+        pageIds.forEach((key) => next.add(key));
       }
       return next;
     });
   };
 
-  const toggleSelectRow = (id) => {
+  const toggleSelectRow = (rowKey) => {
     setSelectedIds((prev) => {
       const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
+      if (next.has(rowKey)) next.delete(rowKey);
+      else next.add(rowKey);
       return next;
     });
   };
@@ -313,8 +324,18 @@ export default function DataTable({
 
     if (col.type === 'badge') {
       const val = String(rawValue || 'UNKNOWN');
-      const isPositive = val === 'SUCCESS' || val === 'BOOK_PROCESSED';
-      const isAlert = val === 'SECURITY_ALERT' || val === 'ERROR';
+      const isPositive =
+        val === 'SUCCESS' ||
+        val === 'COMPLETED' ||
+        val === 'TRIGGERED' ||
+        val === 'BOOK_RETURNED' ||
+        val === 'BOOK_PROCESSED' ||
+        val === 'STUDENT_SCAN_SUCCESS';
+      const isAlert =
+        val === 'SECURITY_ALERT' ||
+        val === 'CARD_SUSPENDED' ||
+        val === 'BOOK_SUSPENDED' ||
+        val === 'ERROR';
       return (
         <span
           className={`inline-flex items-center rounded-full px-2.5 py-0.5 font-mono text-[10px] font-semibold whitespace-nowrap ${
@@ -326,6 +347,65 @@ export default function DataTable({
           }`}
         >
           {val}
+        </span>
+      );
+    }
+
+    if (col.type === 'statusBadge') {
+      const val = String(rawValue || 'N/A');
+      const isPositive =
+        val === 'successful' ||
+        val === 'SUCCESS' ||
+        val === 'RETURNED_SWITCH_ACTIVE' ||
+        val === 'GUIDANCE_ONLY_NO_SWITCH';
+      const isWaiting = val === 'WAITING' || val === 'WAITING_BOOK_SCAN';
+      const isAlert =
+        val === 'anonymous' ||
+        val === 'UNRECOGNIZED' ||
+        val === 'SUSPENDED' ||
+        val === 'FAILED';
+      const isWarning =
+        val === 'unsuccessful' ||
+        val === 'NOT_RETURNED_TIMEOUT' ||
+        val === 'TIMEOUT' ||
+        val === 'ABANDONED_BEFORE_BOOK' ||
+        val === 'WRONG_ORDER' ||
+        val === 'SCANNED_EARLY';
+      const isNeutral = val === 'N/A' || !val;
+
+      const styleClass = isPositive
+        ? 'bg-emerald-400/15 text-emerald-300 border border-emerald-400/30'
+        : isWaiting
+        ? 'bg-cyan-400/15 text-cyan-200 border border-cyan-300/30'
+        : isAlert
+        ? 'bg-rose-500/15 text-rose-200 border border-rose-400/35'
+        : isWarning
+        ? 'bg-amber-400/15 text-amber-200 border border-amber-400/30'
+        : isNeutral
+        ? 'bg-white/[0.04] text-slate-400 border border-white/10'
+        : 'bg-white/[0.06] text-slate-200 border border-white/15';
+
+      return (
+        <span
+          className={`inline-flex items-center rounded-full px-2.5 py-0.5 font-mono text-[10px] font-semibold whitespace-nowrap ${styleClass}`}
+        >
+          {val}
+        </span>
+      );
+    }
+
+    if (col.type === 'slot') {
+      const slotNum = Number(rawValue);
+      if (!Number.isFinite(slotNum) || slotNum < 1) {
+        return (
+          <span className="inline-flex items-center rounded-full bg-white/[0.04] border border-white/10 px-2 py-0.5 font-mono text-[10px] text-slate-400">
+            Auto
+          </span>
+        );
+      }
+      return (
+        <span className="inline-flex items-center rounded-full bg-cyan-400/15 border border-cyan-300/35 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-cyan-200 whitespace-nowrap">
+          SW #{slotNum}
         </span>
       );
     }
@@ -572,6 +652,44 @@ export default function DataTable({
             </select>
           )}
 
+          {facets.categories?.length > 0 && (
+            <select
+              aria-label="Filter by Log Category"
+              value={filters.category}
+              onChange={(e) => {
+                setFilters((f) => ({ ...f, category: e.target.value }));
+                setPage(1);
+              }}
+              className="rounded-xl bg-black/50 border border-white/15 px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-cyan-400/60"
+            >
+              <option value="all">All Categories</option>
+              {facets.categories.map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat}
+                </option>
+              ))}
+            </select>
+          )}
+
+          {facets.returnStatuses?.length > 0 && (
+            <select
+              aria-label="Filter by Return Status"
+              value={filters.returnStatus}
+              onChange={(e) => {
+                setFilters((f) => ({ ...f, returnStatus: e.target.value }));
+                setPage(1);
+              }}
+              className="rounded-xl bg-black/50 border border-white/15 px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-cyan-400/60"
+            >
+              <option value="all">All Return Statuses</option>
+              {facets.returnStatuses.map((rs) => (
+                <option key={rs} value={rs}>
+                  {rs}
+                </option>
+              ))}
+            </select>
+          )}
+
           {facets.eventTypes.length > 0 && (
             <select
               aria-label="Filter by Event Type"
@@ -664,7 +782,13 @@ export default function DataTable({
             <button
               type="button"
               onClick={() => {
-                onBulkDelete(Array.from(selectedIds));
+                const selectedRows = processed.sortedRows.filter((r) =>
+                  selectedIds.has(getRowSelectionKey(r))
+                );
+                onBulkDelete(
+                  selectedRows.map((r) => r.id),
+                  selectedRows
+                );
               }}
               className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/20 border border-rose-400/40 px-3.5 py-1 text-xs font-semibold text-rose-200 hover:bg-rose-500/30 transition-colors"
             >
@@ -756,13 +880,15 @@ export default function DataTable({
                 </tr>
               ) : (
                 processed.pageRows.map((row) => {
-                  const isEditing = !readOnly && editingRowId === row.id;
-                  const isSelected = !readOnly && selectedIds.has(row.id);
+                  const rowKey = getRowSelectionKey(row);
+                  const isEditing =
+                    !readOnly && (editingRowId === rowKey || editingRowId === row.id);
+                  const isSelected = !readOnly && selectedIds.has(rowKey);
 
                   if (isEditing && renderEditCells) {
                     return (
                       <tr
-                        key={row.id}
+                        key={rowKey}
                         className="bg-cyan-500/[0.08] border-l-2 border-l-cyan-400"
                       >
                         {renderEditCells(row, activeColumns)}
@@ -772,7 +898,7 @@ export default function DataTable({
 
                   return (
                     <tr
-                      key={row.id}
+                      key={rowKey}
                       className={`transition-colors hover:bg-white/[0.04] ${
                         isSelected ? 'bg-cyan-500/[0.07]' : ''
                       }`}
@@ -783,7 +909,7 @@ export default function DataTable({
                             type="checkbox"
                             aria-label={`Select row ${row.id}`}
                             checked={isSelected}
-                            onChange={() => toggleSelectRow(row.id)}
+                            onChange={() => toggleSelectRow(rowKey)}
                             className="rounded border-white/30 bg-black/60 text-cyan-400 focus:ring-cyan-400/30"
                           />
                         </td>

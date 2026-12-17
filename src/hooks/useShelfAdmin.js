@@ -25,8 +25,92 @@ export function useShelfAdmin(options = {}) {
 
   const books = useFirestoreCollection(COLLECTION_NAMES.BOOKS, { db });
   const students = useFirestoreCollection(COLLECTION_NAMES.STUDENTS, { db });
-  const libraryLogs = useFirestoreCollection(COLLECTION_NAMES.LIBRARY_LOGS, { db });
+  const successfulLogs = useFirestoreCollection(
+    COLLECTION_NAMES.LIBRARY_LOGS_SUCCESSFUL,
+    { db }
+  );
+  const unsuccessfulLogs = useFirestoreCollection(
+    COLLECTION_NAMES.LIBRARY_LOGS_UNSUCCESSFUL,
+    { db }
+  );
+  const anonymousLogs = useFirestoreCollection(
+    COLLECTION_NAMES.LIBRARY_LOGS_ANONYMOUS,
+    { db }
+  );
   const commandsLog = useFirestoreCollection(COLLECTION_NAMES.COMMANDS_LOG, { db });
+
+  const libraryLogs = useMemo(() => {
+    const merged = [
+      ...successfulLogs.data,
+      ...unsuccessfulLogs.data,
+      ...anonymousLogs.data,
+    ].sort((a, b) =>
+      String(b.timestamp || b.id).localeCompare(String(a.timestamp || a.id))
+    );
+
+    const lastSyncedAt =
+      [
+        successfulLogs.lastSyncedAt,
+        unsuccessfulLogs.lastSyncedAt,
+        anonymousLogs.lastSyncedAt,
+      ]
+        .filter(Boolean)
+        .sort()
+        .pop() || null;
+
+    return {
+      data: merged,
+      loading:
+        successfulLogs.loading ||
+        unsuccessfulLogs.loading ||
+        anonymousLogs.loading,
+      error:
+        successfulLogs.error ||
+        unsuccessfulLogs.error ||
+        anonymousLogs.error ||
+        null,
+      isLive:
+        successfulLogs.isLive ||
+        unsuccessfulLogs.isLive ||
+        anonymousLogs.isLive,
+      fromCache:
+        successfulLogs.fromCache ||
+        unsuccessfulLogs.fromCache ||
+        anonymousLogs.fromCache,
+      isConfigured: books.isConfigured,
+      lastSyncedAt,
+      projectId: successfulLogs.projectId || books.projectId,
+      region: successfulLogs.region || books.region || 'eur3',
+    };
+  }, [anonymousLogs, books.isConfigured, books.projectId, books.region, successfulLogs, unsuccessfulLogs]);
+
+  const getLogHookByPath = useCallback(
+    (collectionPath) => {
+      if (collectionPath === COLLECTION_NAMES.LIBRARY_LOGS_SUCCESSFUL) return successfulLogs;
+      if (collectionPath === COLLECTION_NAMES.LIBRARY_LOGS_UNSUCCESSFUL) return unsuccessfulLogs;
+      if (collectionPath === COLLECTION_NAMES.LIBRARY_LOGS_ANONYMOUS) return anonymousLogs;
+      return null;
+    },
+    [anonymousLogs, successfulLogs, unsuccessfulLogs]
+  );
+
+  const resolveLogHook = useCallback(
+    (docId, explicitCollectionPath = null) => {
+      const directHook = getLogHookByPath(explicitCollectionPath);
+      if (directHook) return directHook;
+
+      const cleanId = String(docId ?? '').trim();
+      for (const candidate of [successfulLogs, unsuccessfulLogs, anonymousLogs]) {
+        if (candidate.data.some((row) => row.id === cleanId)) {
+          return candidate;
+        }
+      }
+      throw new Error(
+        `Could not resolve Firestore log subcollection for document "${cleanId}".`
+      );
+    },
+    [anonymousLogs, getLogHookByPath, successfulLogs, unsuccessfulLogs]
+  );
 
   const authStatus = useMemo(
     () => getAdminAuthStatus(adminConfigOverride),
@@ -121,7 +205,9 @@ export function useShelfAdmin(options = {}) {
           err.fieldErrors = check.errors;
           throw err;
         }
-        return books.updateDocument(docId, check.payload);
+        return books.updateDocument(docId, check.payload, {
+          deleteFields: check.hasSlot ? [] : ['slot'],
+        });
       }),
     [books, runMutation]
   );
@@ -189,9 +275,9 @@ export function useShelfAdmin(options = {}) {
     [runMutation, students]
   );
 
-  // ---- Library Logs CRUD ----
+  // ---- Library Logs CRUD (across library_logs/records/{successful,unsuccessful,anonymous}) ----
   const updateLibraryLog = useCallback(
-    (docId, input) =>
+    (docId, input, collectionPath = null) =>
       runMutation(async () => {
         const check = validateLibraryLogUpdate(input);
         if (!check.ok) {
@@ -200,19 +286,48 @@ export function useShelfAdmin(options = {}) {
           err.fieldErrors = check.errors;
           throw err;
         }
-        return libraryLogs.updateDocument(docId, check.payload);
+        const targetHook = resolveLogHook(docId, collectionPath);
+        return targetHook.updateDocument(docId, check.payload);
       }),
-    [libraryLogs, runMutation]
+    [resolveLogHook, runMutation]
   );
 
   const deleteLibraryLog = useCallback(
-    (docId) => runMutation(() => libraryLogs.deleteDocument(docId)),
-    [libraryLogs, runMutation]
+    (docId, collectionPath = null) =>
+      runMutation(() => {
+        const targetHook = resolveLogHook(docId, collectionPath);
+        return targetHook.deleteDocument(docId);
+      }),
+    [resolveLogHook, runMutation]
   );
 
   const bulkDeleteLibraryLogs = useCallback(
-    (docIds) => runMutation(() => libraryLogs.bulkDeleteDocuments(docIds)),
-    [libraryLogs, runMutation]
+    (items, defaultCollectionPath = null) =>
+      runMutation(async () => {
+        const buckets = new Map();
+        for (const item of items || []) {
+          const id = typeof item === 'object' && item !== null ? item.id : item;
+          const explicitPath =
+            typeof item === 'object' && item !== null
+              ? item._collectionPath || defaultCollectionPath
+              : defaultCollectionPath;
+          const cleanId = String(id ?? '').trim();
+          if (!cleanId) continue;
+
+          const targetHook = resolveLogHook(cleanId, explicitPath);
+          if (!buckets.has(targetHook)) {
+            buckets.set(targetHook, []);
+          }
+          buckets.get(targetHook).push(cleanId);
+        }
+
+        let deleted = 0;
+        for (const [targetHook, bucketIds] of buckets.entries()) {
+          deleted += await targetHook.bulkDeleteDocuments(bucketIds);
+        }
+        return deleted;
+      }),
+    [resolveLogHook, runMutation]
   );
 
   // ---- Commands Log CRUD ----
@@ -234,13 +349,18 @@ export function useShelfAdmin(options = {}) {
     const totalStudents = students.data.length;
     const activeStudents = students.data.filter((s) => s.active).length;
 
-    const sortedLogs = [...libraryLogs.data].sort((a, b) =>
-      String(b.timestamp || b.id).localeCompare(String(a.timestamp || a.id))
-    );
+    const sortedLogs = libraryLogs.data;
     const latestLog = sortedLogs[0] || null;
     const securityAlertCount = libraryLogs.data.filter(
       (log) => log.eventType === 'SECURITY_ALERT'
     ).length;
+    const successfulLogsCount = successfulLogs.data.length;
+    const unsuccessfulLogsCount = unsuccessfulLogs.data.length;
+    const anonymousLogsCount = anonymousLogs.data.length;
+    const returnedBooksCount = successfulLogs.data.filter(
+      (log) => log.eventType === 'BOOK_RETURNED'
+    ).length;
+    const notReturnedCount = unsuccessfulLogs.data.length;
 
     // Group books physically by Rack -> Shelf -> sorted Books
     const rackMap = new Map();
@@ -318,17 +438,27 @@ export function useShelfAdmin(options = {}) {
       hasError,
       errorMessage:
         books.error || students.error || libraryLogs.error || commandsLog.error || null,
+      successfulLogsCount,
+      unsuccessfulLogsCount,
+      anonymousLogsCount,
+      returnedBooksCount,
+      notReturnedCount,
+      logsError: libraryLogs.error,
+      booksError: books.error,
       lastSyncedAt,
       projectId: books.projectId,
       region: books.region || 'eur3',
     };
-  }, [books, commandsLog, libraryLogs, students]);
+  }, [anonymousLogs.data, books, commandsLog, libraryLogs, students, successfulLogs.data, unsuccessfulLogs.data]);
 
   return {
     collections: {
       [COLLECTION_NAMES.BOOKS]: books,
       [COLLECTION_NAMES.STUDENTS]: students,
       [COLLECTION_NAMES.LIBRARY_LOGS]: libraryLogs,
+      [COLLECTION_NAMES.LIBRARY_LOGS_SUCCESSFUL]: successfulLogs,
+      [COLLECTION_NAMES.LIBRARY_LOGS_UNSUCCESSFUL]: unsuccessfulLogs,
+      [COLLECTION_NAMES.LIBRARY_LOGS_ANONYMOUS]: anonymousLogs,
       [COLLECTION_NAMES.COMMANDS_LOG]: commandsLog,
     },
     telemetry,

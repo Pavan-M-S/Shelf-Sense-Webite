@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   onSnapshot,
@@ -106,7 +107,7 @@ export function useFirestoreCollection(collectionName, options = {}) {
   );
 
   const updateDocument = useCallback(
-    async (docId, partialPayload) => {
+    async (docId, partialPayload, { deleteFields = [] } = {}) => {
       if (!services.db) {
         throw new Error(services.error || 'Firestore is not configured.');
       }
@@ -115,7 +116,13 @@ export function useFirestoreCollection(collectionName, options = {}) {
         throw new Error('Document ID is required for update.');
       }
       const docRef = doc(services.db, collectionName, cleanId);
-      await updateDoc(docRef, partialPayload);
+      const nextPayload = { ...(partialPayload || {}) };
+      deleteFields.forEach((field) => {
+        if (field) {
+          nextPayload[field] = deleteField();
+        }
+      });
+      await updateDoc(docRef, nextPayload);
       return cleanId;
     },
     [collectionName, services]

@@ -29,10 +29,6 @@ function compareValues(a, b) {
 /**
  * Toggles a sort rule through ASC -> DESC -> NONE.
  * When `multiColumn` is true (e.g., Shift+Click), appends/updates within `sortRules`.
- *
- * @param {Array<{key: string, direction: 'asc'|'desc'}>} sortRules
- * @param {string} key
- * @param {boolean} [multiColumn]
  */
 export function toggleSortRule(sortRules = [], key, multiColumn = false) {
   const existingIndex = sortRules.findIndex((rule) => rule.key === key);
@@ -68,7 +64,9 @@ export function toggleSortRule(sortRules = [], key, multiColumn = false) {
 export function extractFacetOptions(rows = [], collectionName) {
   const racks = new Set();
   const shelves = new Set();
+  const categories = new Set();
   const eventTypes = new Set();
+  const returnStatuses = new Set();
   const executionStatuses = new Set();
   const systemModes = new Set();
 
@@ -79,7 +77,9 @@ export function extractFacetOptions(rows = [], collectionName) {
     if (row.shelf !== null && row.shelf !== undefined && Number.isFinite(Number(row.shelf))) {
       shelves.add(Number(row.shelf));
     }
+    if (row.category) categories.add(String(row.category));
     if (row.eventType) eventTypes.add(String(row.eventType));
+    if (row.returnStatus) returnStatuses.add(String(row.returnStatus));
     if (row.executionStatus) executionStatuses.add(String(row.executionStatus));
     if (row.systemMode) systemModes.add(String(row.systemMode));
   }
@@ -87,7 +87,9 @@ export function extractFacetOptions(rows = [], collectionName) {
   return {
     racks: Array.from(racks).sort((a, b) => a - b),
     shelves: Array.from(shelves).sort((a, b) => a - b),
+    categories: Array.from(categories).sort(),
     eventTypes: Array.from(eventTypes).sort(),
+    returnStatuses: Array.from(returnStatuses).sort(),
     executionStatuses: Array.from(executionStatuses).sort(),
     systemModes: Array.from(systemModes).sort(),
     hasActiveFilter:
@@ -125,8 +127,16 @@ export function processTableRows(rows = [], options = {}) {
       if (Number(row.shelf) !== Number(filters.shelf)) return false;
     }
 
+    if (filters.category && filters.category !== 'all') {
+      if (String(row.category) !== String(filters.category)) return false;
+    }
+
     if (filters.eventType && filters.eventType !== 'all') {
       if (String(row.eventType) !== String(filters.eventType)) return false;
+    }
+
+    if (filters.returnStatus && filters.returnStatus !== 'all') {
+      if (String(row.returnStatus) !== String(filters.returnStatus)) return false;
     }
 
     if (filters.executionStatus && filters.executionStatus !== 'all') {

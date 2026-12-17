@@ -20,6 +20,7 @@ const MOCK_BOOKS = [
     name: 'Geronimo Stilton - A Fabumouse Vacation for Geronimo',
     rack: 1,
     shelf: 1,
+    slot: 1,
   },
   {
     id: '53DD90CD530001',
@@ -27,6 +28,7 @@ const MOCK_BOOKS = [
     name: 'book8',
     rack: 1,
     shelf: 2,
+    slot: null,
   },
 ];
 
@@ -35,21 +37,54 @@ const MOCK_STUDENTS = [
   { id: '37E09604', active: false, name: 'Shivank' },
 ];
 
-const MOCK_LOGS = [
+const MOCK_LOGS_SUCCESSFUL = [
   {
     id: '2026-11-10_100908',
+    _collectionPath: 'library_logs/records/successful',
+    category: 'successful',
+    action: 'Book Scan & Return Successful',
     bookTitle: 'Geronimo Stilton - A Fabumouse Vacation for Geronimo',
     bookUID: 'F10F7E05',
-    eventType: 'BOOK_PROCESSED',
+    bookScanStatus: 'SUCCESS',
+    eventType: 'BOOK_RETURNED',
     loginTime: '2026-11-10 10:09:05',
     rack: 1,
     shelf: 1,
-    statusNote: 'Student authenticated & book mapped to Shelf 1, Rack 1',
+    returnStatus: 'RETURNED_SWITCH_ACTIVE',
+    switchInfo: 'SW#1 (GPIO32 S1R1#1) -> PRESENT',
+    statusNote: 'Student authenticated & book placed on SW#1',
     studentName: 'S.Abdul Rehan',
     studentUID: 'C94B8554',
+    studentScanStatus: 'SUCCESS',
     timestamp: '2026-11-10 10:09:08',
   },
 ];
+
+const MOCK_LOGS_UNSUCCESSFUL = [
+  {
+    id: '2026-11-10_101500',
+    _collectionPath: 'library_logs/records/unsuccessful',
+    category: 'unsuccessful',
+    action: 'Book Scanned But Not Returned',
+    bookTitle: 'book8',
+    bookUID: '53DD90CD530001',
+    bookScanStatus: 'SUCCESS',
+    eventType: 'BOOK_NOT_RETURNED',
+    loginTime: '2026-11-10 10:14:40',
+    rack: 1,
+    shelf: 2,
+    returnStatus: 'NOT_RETURNED_TIMEOUT',
+    switchInfo: 'SW#1 (GPIO32 S1R1#1) -> EMPTY (18s Timeout)',
+    statusNote: '18s window expired without switch activation',
+    studentName: 'Shivank',
+    studentUID: '37E09604',
+    studentScanStatus: 'SUCCESS',
+    timestamp: '2026-11-10 10:15:00',
+  },
+];
+
+const MOCK_LOGS_ANONYMOUS = [];
+const MOCK_LOGS = [...MOCK_LOGS_SUCCESSFUL, ...MOCK_LOGS_UNSUCCESSFUL];
 
 const MOCK_COMMANDS = [
   {
@@ -73,6 +108,21 @@ const MOCK_COLLECTIONS = {
   [COLLECTION_NAMES.BOOKS]: { data: MOCK_BOOKS, loading: false, error: null },
   [COLLECTION_NAMES.STUDENTS]: { data: MOCK_STUDENTS, loading: false, error: null },
   [COLLECTION_NAMES.LIBRARY_LOGS]: { data: MOCK_LOGS, loading: false, error: null },
+  [COLLECTION_NAMES.LIBRARY_LOGS_SUCCESSFUL]: {
+    data: MOCK_LOGS_SUCCESSFUL,
+    loading: false,
+    error: null,
+  },
+  [COLLECTION_NAMES.LIBRARY_LOGS_UNSUCCESSFUL]: {
+    data: MOCK_LOGS_UNSUCCESSFUL,
+    loading: false,
+    error: null,
+  },
+  [COLLECTION_NAMES.LIBRARY_LOGS_ANONYMOUS]: {
+    data: MOCK_LOGS_ANONYMOUS,
+    loading: false,
+    error: null,
+  },
   [COLLECTION_NAMES.COMMANDS_LOG]: { data: MOCK_COMMANDS, loading: false, error: null },
 };
 
@@ -83,11 +133,18 @@ const MOCK_TELEMETRY = {
   activeRatio: 0.5,
   totalStudents: 2,
   activeStudents: 1,
-  totalLibraryLogs: 1,
+  totalLibraryLogs: 2,
+  successfulLogsCount: 1,
+  unsuccessfulLogsCount: 1,
+  anonymousLogsCount: 0,
+  returnedBooksCount: 1,
+  notReturnedCount: 1,
   totalCommandLogs: 1,
   securityAlertCount: 0,
   latestLog: MOCK_LOGS[0],
   sortedLogs: MOCK_LOGS,
+  logsError: null,
+  booksError: null,
   rackGroups: [
     {
       rack: 1,
@@ -146,6 +203,10 @@ describe('UI Components & Pages SSR Smoke Checks', () => {
     expect(techHtml).toContain('Interactive Smart Rack');
     expect(techHtml).toContain('Embedded Architecture');
     expect(techHtml).toContain('Formal Mathematical Foundations');
+    expect(techHtml).toContain('Successful Returns');
+    expect(techHtml).toContain('Not Returned');
+    expect(techHtml).toContain('Alerts &amp; Errors');
+    expect(techHtml).toContain('SW1');
 
     // Strictly zero admin write controls in either public section
     for (const html of [aboutHtml, techHtml]) {
@@ -205,7 +266,10 @@ describe('UI Components & Pages SSR Smoke Checks', () => {
     expect(adminHtml).toContain('Add Book');
     expect(adminHtml).toContain('book_names');
     expect(adminHtml).toContain('student_names');
-    expect(adminHtml).toContain('library_logs');
+    expect(adminHtml).toContain('library_logs/records/successful');
+    expect(adminHtml).toContain('library_logs/records/unsuccessful');
+    expect(adminHtml).toContain('library_logs/records/anonymous');
+    expect(adminHtml).toContain('Switch Slot');
     expect(adminHtml).toContain('commands-log');
     expect(adminHtml).toContain('53129DCD530001');
   });
@@ -239,6 +303,7 @@ describe('UI Components & Pages SSR Smoke Checks', () => {
     expect(rackHtml).toContain('Rack 1');
     expect(rackHtml).toContain('>Shelf 1<');
     expect(rackHtml).toContain('>Shelf 2<');
+    expect(rackHtml).toContain('SW1');
     expect(rackHtml.indexOf('>Shelf 2<')).toBeLessThan(rackHtml.indexOf('>Shelf 1<'));
 
     const modalHtml = renderToStaticMarkup(

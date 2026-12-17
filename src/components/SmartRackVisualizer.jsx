@@ -110,13 +110,19 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false, 
                 >
                   {selectedBook.active ? 'Available' : 'Unavailable'}
                 </span>
+                {selectedBook.slot && (
+                  <span className="rounded-full bg-cyan-400/15 border border-cyan-300/35 px-2 py-0.5 font-mono text-[10px] font-semibold text-cyan-200">
+                    Limit Switch SW #{selectedBook.slot}
+                  </span>
+                )}
               </div>
               <p className="mt-1 text-xs text-slate-300">
                 Mapped to{' '}
                 <span className="font-mono text-emerald-300">
                   Shelf {selectedBook.shelf} • Rack {selectedBook.rack}
+                  {selectedBook.slot ? ` • SW #${selectedBook.slot}` : ' • Auto Slot'}
                 </span>{' '}
-                — Illuminates the target 15-LED WS2812B zone on <span className="font-mono text-cyan-300">GPIO 13</span> and displays coordinates on the 16×2 I2C LCD.
+                — Illuminates the target 15-LED WS2812B zone on <span className="font-mono text-cyan-300">GPIO 13</span>, displays coordinates on the 16×2 I2C LCD, and verifies return placement via limit switch when wired.
               </p>
             </div>
           </div>
@@ -237,15 +243,22 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false, 
                                   }`}
                                 />
 
-                                {/* Top Status Icon */}
+                                {/* Top Status Icon & Optional Limit Switch Pin */}
                                 <div className="pl-2.5 flex items-center justify-between gap-1">
-                                  <span
-                                    className={`font-mono text-[9px] font-bold uppercase ${
-                                      book.active ? 'text-emerald-300' : 'text-amber-300'
-                                    }`}
-                                  >
-                                    {book.active ? 'IN' : 'OUT'}
-                                  </span>
+                                  <div className="flex items-center gap-1 min-w-0">
+                                    <span
+                                      className={`font-mono text-[9px] font-bold uppercase ${
+                                        book.active ? 'text-emerald-300' : 'text-amber-300'
+                                      }`}
+                                    >
+                                      {book.active ? 'IN' : 'OUT'}
+                                    </span>
+                                    {book.slot && (
+                                      <span className="rounded bg-cyan-400/20 border border-cyan-300/35 px-1 font-mono text-[8px] font-bold text-cyan-200">
+                                        SW{book.slot}
+                                      </span>
+                                    )}
+                                  </div>
                                   {book.active ? (
                                     <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-300" />
                                   ) : (

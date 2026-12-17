@@ -8,9 +8,9 @@
 ## Overview
 
 ShelfSense prevents library misplacement and streamlines circulation using:
-- **ESP32 DevKit V1** (Dual-Core Xtensa LX6 @ 240 MHz, FreeRTOS AMP — Core 1 Priority 3 polls RC522 RFID, 16×2 LCD, LEDs, Buzzer, WS2812B strip & hosts a Local LAN Dashboard on port `8080`; Core 0 Priority 1 executes Firebase Auth, 60s idle diff sync, 15s offline ROM log flush & async Firestore logging via bounded FIFO queues)
+- **ESP32 DevKit V1** (Dual-Core Xtensa LX6 @ 240 MHz, FreeRTOS AMP — Core 1 Priority 3 polls RC522 RFID, Limit Switches `SW#1–4`, 16×2 LCD, LEDs, Buzzer, WS2812B strip & hosts a Local LAN Dashboard on port `8080`; Core 0 Priority 1 executes Firebase Auth, 20s idle diff sync, 15s offline ROM log flush & async Firestore logging via bounded FIFO queues)
 - **RC522 (MFRC522) 13.56 MHz SPI Reader** (`SCK=18`, `MISO=19`, `MOSI=23`, `SS=5`, `RST=4`, strictly **3.3V** rail) + Passive **MIFARE Classic 1K** cards & tags
-- **60-LED WS2812B Addressable LED Strip** (`GPIO 13`, brightness capped at `60/255` for MB102 supply) divided into **4 Shelf Zones** (15 LEDs per zone: `0–14`, `15–29`, `30–44`, `45–59`)
+- **60-LED WS2812B Addressable LED Strip** (`GPIO 13`, brightness capped at `60/255` for MB102 supply) divided into **4 Shelf Zones** + **Physical Limit Switches (`SW#1–4`)** (`SW#1–3` on Shelf 1 Rack 1, `SW#4` on Shelf 1 Rack 2) confirming book placement within the 18-second guidance window
 - **16×2 I2C LCD Display (PCF8574)** (`SDA=21`, `SCL=22`, `5V/VIN`, `0x27`/`0x3F`), **Green/Red Status LEDs** (`GPIO 25`/`26`), and **Active Piezo Buzzer** (`GPIO 27`)
 
 ### Two Strictly Separated Web Modes
@@ -54,36 +54,36 @@ All Firebase initialization, `onSnapshot` listeners, schema validators, passcode
 
 ## Cloud Firestore Collections & Security Rules Guidance
 
-ShelfSense uses four root collections in Firestore (`(default)` in `eur3`):
-- `book_names` — Document ID: Uppercase Hex RFID Tag UID (`active`, `name`, `rack`, `shelf`)
+ShelfSense uses four root Firestore paths in `(default)` (`eur3`), including split subcollections under `library_logs/records`:
+- `book_names` — Document ID: Uppercase Hex RFID Tag UID (`active`, `name` / `title`, `shelf` (`1`=Left, `2`=Right), `rack` (`1`=Bottom, `2`=Top), optional `slot` (`1..4`))
 - `student_names` — Document ID: Uppercase Hex Card UID (`active`, `name`)
-- `library_logs` — Document ID: `YYYY-MM-DD_HHMMSS` (`bookTitle`, `bookUID`, `eventType`, `loginTime`, `rack`, `shelf`, `statusNote`, `studentName`, `studentUID`, `timestamp`)
+- `library_logs/records/{successful, unsuccessful, anonymous}` — Document ID: `YYYY-MM-DD_HHMMSS` (`eventType`, `category`, `action`, `studentName`, `studentUID`, `studentScanStatus`, `loginTime`, `bookTitle`, `bookUID`, `bookScanStatus`, `shelf`, `rack`, `returnStatus`, `switchInfo`, `timestamp`, `statusNote`)
 - `commands-log` — Document ID: `YYYY-MM-DD_HHMMSS` (`actionSummary`, `command`, `docId`, `executionStatus`, `freeHeapAfter`, `freeHeapBefore`, `serialOutput`, `stateAfter`, `stateBefore`, `systemMode`, `timestamp`)
+- `site_settings/theme` — Default site theme (`mode`, `themeId`) configurable from the Admin Panel
 
-### Recommended Production Firestore Rules Hardening
-During school exhibition prototyping where the ESP32 firmware and Developer Admin Panel write directly to Firestore, pair client-side passcode gating with scoped Firestore rules (or Firebase Auth custom claims / App Check in production) so unauthenticated public clients only hold `read` access:
+### Recommended Firestore Rules (Supports Nested `library_logs/records/*` Subcollections)
+Use the recursive wildcard `match /library_logs/{document=**}` so both the ESP32 firmware and the web app can read/write `library_logs/records/{successful, unsuccessful, anonymous}` cleanly:
 
 ```javascript
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Public read-only portal access for catalogue & activity inspection
     match /book_names/{uid} {
-      allow read: if true;
-      allow write: if request.auth != null; // Restrict writes to authenticated admin / service token
+      allow read, write: if true;
     }
     match /student_names/{uid} {
-      allow read: if true;
-      allow write: if request.auth != null;
+      allow read, write: if true;
     }
-    match /library_logs/{docId} {
-      allow read: if true;
-      allow write: if request.auth != null;
+    match /library_logs/{document=**} {
+      allow read, write: if true;
     }
     match /commands-log/{docId} {
-      allow read: if request.auth != null;
-      allow write: if request.auth != null;
+      allow read, write: if true;
+    }
+    match /site_settings/{docId} {
+      allow read, write: if true;
     }
   }
 }
 ```
+> **Note:** For production hardening after the exhibition, lock down writes behind `request.auth != null` (with Firebase Auth enabled on both the ESP32 firmware and web admin login) while leaving public `read` enabled if desired.
