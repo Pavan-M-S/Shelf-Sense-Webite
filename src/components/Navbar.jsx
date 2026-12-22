@@ -177,7 +177,7 @@ export default function Navbar({
         aria-label="Primary Navigation"
         className="pointer-events-auto liquid-glass-strong mx-auto max-w-7xl w-full rounded-2xl px-3 sm:px-4 py-2 flex items-center justify-between gap-2"
       >
-        {/* Left: Glowing Book-RFID Brand Emblem */}
+        {/* Left: Epic Crafterzz brand mark */}
         <a
           href={mode === 'customer' ? '#top' : undefined}
           onClick={(e) => {
@@ -188,33 +188,12 @@ export default function Navbar({
           }}
           className="flex items-center gap-2.5 shrink-0 group focus:outline-none"
         >
-          <div className="relative flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-400/20 via-emerald-400/10 to-transparent border border-cyan-300/30 shadow-cyan-pulse">
-            <svg
-              viewBox="0 0 32 32"
-              className="h-5 w-5 text-cyan-300 transition-transform duration-300 group-hover:scale-105"
-              fill="none"
-              aria-hidden="true"
-            >
-              <path
-                d="M6.5 7.5C6.5 6.4 7.4 5.5 8.5 5.5H15C16.2 5.5 17 6.3 17 7.5V25C17 24.1 16.1 23.5 15 23.5H8.5C7.4 23.5 6.5 24.4 6.5 25.5V7.5Z"
-                stroke="currentColor"
-                strokeWidth="1.75"
-                strokeLinejoin="round"
-              />
-              <path
-                d="M25.5 7.5C25.5 6.4 24.6 5.5 23.5 5.5H17C15.8 5.5 15 6.3 15 7.5V25C15 24.1 15.9 23.5 17 23.5H23.5C24.6 23.5 25.5 24.4 25.5 25.5V7.5Z"
-                stroke="currentColor"
-                strokeWidth="1.75"
-                strokeLinejoin="round"
-              />
-              <path
-                d="M19.5 12.2C20.9 13.1 21.8 14.4 21.8 16C21.8 17.6 20.9 18.9 19.5 19.8"
-                stroke="var(--theme-accent-2, #34d399)"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-              />
-              <circle cx="19" cy="16" r="1.2" fill="var(--theme-accent, #00f0ff)" />
-            </svg>
+          <div className="relative flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl bg-white/95 border border-white/70 shadow-cyan-pulse">
+            <img
+              src="/epic-crafterzz-mark.png"
+              alt="Epic Crafterzz"
+              className="h-8 w-8 object-contain transition-transform duration-300 group-hover:scale-105"
+            />
           </div>
           <div className="leading-tight whitespace-nowrap">
             <div className="flex items-center gap-1.5">
