@@ -32,6 +32,8 @@
     color-scheme: var(--theme-color-scheme, dark);
     font-family: 'Inter', system-ui, -apple-system, sans-serif;
     scroll-behavior: smooth;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--theme-accent, #00f0ff) 35%, rgba(148, 163, 184, 0.25)) var(--zone-bg, transparent);
   }
 
   body {
