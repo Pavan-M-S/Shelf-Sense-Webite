@@ -535,7 +535,7 @@ export default function DataTable({
               </button>
 
               {columnMenuOpen && (
-                <div className="liquid-glass-strong absolute right-0 mt-2 w-56 rounded-2xl p-3 z-30 space-y-1.5">
+                <div className="liquid-glass-strong liquid-glass-dialog absolute right-0 mt-2 w-56 rounded-2xl p-3 z-30 space-y-1.5">
                   <div className="flex items-center justify-between pb-1.5 mb-1 border-b border-white/10">
                     <span className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
                       Visible Columns

@@ -1,4 +1,5 @@
 import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import LiquidGlassSvgDefs from './components/LiquidGlassSvgDefs.jsx';
 import Navbar from './components/Navbar.jsx';
 import PasscodeModal from './components/PasscodeModal.jsx';
 import ScrollBookBackdrop from './components/ScrollBookBackdrop.jsx';
@@ -237,6 +238,8 @@ export default function App() {
       style={cssVariables}
       className="atmosphere-root min-h-screen relative text-slate-100 overflow-x-clip"
     >
+      <LiquidGlassSvgDefs />
+
       {/* Fixed Adaptive Multi-Zone Aurora Backdrop */}
       <div
         aria-hidden="true"

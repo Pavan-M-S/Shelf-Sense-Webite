@@ -28,6 +28,7 @@ export default function ThemeSettingsModal({
 
   if (!isOpen) return null;
 
+  const isLight = themeMode === THEME_MODES.LIGHT;
   const themes = getThemesForMode(themeMode);
 
   return (
@@ -40,7 +41,7 @@ export default function ThemeSettingsModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="liquid-glass-strong w-full max-w-xl rounded-3xl p-6 sm:p-7 relative overflow-hidden">
+      <div className="liquid-glass-strong liquid-glass-dialog w-full max-w-xl rounded-3xl p-6 sm:p-7 relative overflow-hidden">
         {/* Specular top hairline */}
         <div
           aria-hidden="true"
@@ -67,7 +68,11 @@ export default function ThemeSettingsModal({
             type="button"
             onClick={onClose}
             aria-label="Close appearance settings"
-            className="rounded-xl p-1.5 text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
+            className={`rounded-xl p-1.5 ${
+              isLight
+                ? 'text-slate-600 hover:text-slate-900 hover:bg-slate-900/10'
+                : 'text-slate-400 hover:text-white hover:bg-white/10'
+            }`}
           >
             <X className="h-5 w-5" />
           </button>
@@ -82,10 +87,10 @@ export default function ThemeSettingsModal({
             <button
               type="button"
               onClick={() => onChangeMode(THEME_MODES.DARK)}
-              className={`inline-flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs sm:text-sm font-semibold transition-all ${
-                themeMode === THEME_MODES.DARK
+              className={`inline-flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs sm:text-sm font-semibold ${
+                !isLight
                   ? 'bg-gradient-to-r from-[#00f0ff]/25 to-[#34d399]/20 border border-cyan-300/50 text-white shadow-cyan-pulse'
-                  : 'text-slate-400 hover:text-slate-200'
+                  : 'text-slate-700 hover:text-slate-950 hover:bg-slate-900/5'
               }`}
             >
               <Moon className="h-4 w-4 text-cyan-300" />
@@ -95,10 +100,10 @@ export default function ThemeSettingsModal({
             <button
               type="button"
               onClick={() => onChangeMode(THEME_MODES.LIGHT)}
-              className={`inline-flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs sm:text-sm font-semibold transition-all ${
-                themeMode === THEME_MODES.LIGHT
-                  ? 'bg-gradient-to-r from-[#00f0ff]/25 to-[#34d399]/20 border border-cyan-300/50 text-white shadow-cyan-pulse'
-                  : 'text-slate-400 hover:text-slate-200'
+              className={`inline-flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs sm:text-sm font-semibold ${
+                isLight
+                  ? 'bg-gradient-to-r from-[#00f0ff]/25 to-[#34d399]/20 border border-cyan-300/50 text-slate-950 shadow-cyan-pulse'
+                  : 'text-slate-300 hover:text-white hover:bg-white/5'
               }`}
             >
               <Sun className="h-4 w-4 text-amber-300" />

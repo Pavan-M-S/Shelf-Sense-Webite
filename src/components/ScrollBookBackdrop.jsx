@@ -31,6 +31,17 @@ export default function ScrollBookBackdrop({
       aria-hidden="true"
       className="pointer-events-none fixed inset-0 z-0 overflow-hidden select-none"
     >
+      {/* 0. Ambient Refractive Light Streams (visually bend & scatter through Liquid Glass overlays) */}
+      <div
+        className="absolute inset-x-[-10%] top-[10%] h-[340px] opacity-40"
+        style={{
+          transform: `translate3d(${Math.round((p - 0.5) * 48)}px, ${Math.round(p * -90)}px, 0) rotate(-7deg)`,
+          background:
+            'radial-gradient(58% 68% at 28% 45%, var(--zone-aurora-a), transparent 72%), radial-gradient(48% 64% at 74% 55%, var(--zone-aurora-b), transparent 74%)',
+          willChange: 'transform',
+        }}
+      />
+
       {/* 1. Left Top-to-Mid Scrolling Tilted Hardcover Book */}
       <div
         className="hidden sm:block absolute top-[18%] left-[3%] w-28 md:w-36"

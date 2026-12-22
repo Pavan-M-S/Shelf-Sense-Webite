@@ -73,7 +73,7 @@ export default function RawDocDrawer({ doc, collectionName, onClose, maskUidKeys
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="liquid-glass-strong h-full w-full max-w-2xl border-l border-white/15 flex flex-col overflow-hidden">
+      <div className="liquid-glass-strong liquid-glass-dialog h-full w-full max-w-2xl border-l border-white/15 flex flex-col overflow-hidden">
         {/* Drawer Header */}
         <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">

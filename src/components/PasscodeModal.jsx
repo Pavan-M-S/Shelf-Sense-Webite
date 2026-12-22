@@ -61,7 +61,7 @@ export default function PasscodeModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="liquid-glass-strong w-full max-w-md rounded-3xl p-6 sm:p-7 relative overflow-hidden">
+      <div className="liquid-glass-strong liquid-glass-dialog w-full max-w-md rounded-3xl p-6 sm:p-7 relative overflow-hidden">
         {/* Specular top glow */}
         <div
           aria-hidden="true"

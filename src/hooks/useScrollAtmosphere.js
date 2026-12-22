@@ -1,4 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  GLASS_OPTICS_DEFAULTS,
+  computeLightOptics,
+  detectRefractionEngine,
+} from '../core/liquidGlass.js';
 import { getThemeById, THEME_MODES } from '../core/themes.js';
 
 export const ATMOSPHERE_ZONES = {
@@ -55,6 +60,8 @@ export function useScrollAtmosphere(options = {}) {
 
   const sectionRefs = useRef(new Map());
   const rafRef = useRef(null);
+  const pointerRef = useRef({ x: 0.25, y: 0.18 });
+  const pointerRafRef = useRef(null);
 
   const registerSection = useCallback((zoneId) => (el) => {
     if (el) {
@@ -62,6 +69,61 @@ export function useScrollAtmosphere(options = {}) {
     } else {
       sectionRefs.current.delete(zoneId);
     }
+  }, []);
+
+  // Detect browser refraction engine once and stream live light-bending angles on pointer/scroll
+  useEffect(() => {
+    if (typeof document === 'undefined' || typeof window === 'undefined') return undefined;
+
+    document.documentElement.dataset.refractEngine = detectRefractionEngine();
+
+    const prefersReducedMotion =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    const applyOpticsVars = (sp = 0) => {
+      const optics = computeLightOptics({
+        pointerX: pointerRef.current.x,
+        pointerY: pointerRef.current.y,
+        scrollProgress: sp,
+      });
+      const rootStyle = document.documentElement.style;
+      rootStyle.setProperty('--lg-angle', `${optics.lightAngleDeg}deg`);
+      rootStyle.setProperty('--lg-spot-x', `${optics.spotXPercent}%`);
+      rootStyle.setProperty('--lg-spot-y', `${optics.spotYPercent}%`);
+      rootStyle.setProperty('--lg-caustic-shift', `${optics.causticShiftPx}px`);
+    };
+
+    applyOpticsVars(0);
+    if (prefersReducedMotion) return undefined;
+
+    const handlePointerMove = (e) => {
+      const vw = Math.max(window.innerWidth, 1);
+      const vh = Math.max(window.innerHeight, 1);
+      pointerRef.current = {
+        x: Math.min(Math.max(e.clientX / vw, 0), 1),
+        y: Math.min(Math.max(e.clientY / vh, 0), 1),
+      };
+      if (pointerRafRef.current !== null) return;
+      pointerRafRef.current = window.requestAnimationFrame(() => {
+        pointerRafRef.current = null;
+        const docH = Math.max(
+          document.documentElement.scrollHeight - window.innerHeight,
+          1
+        );
+        const curScroll = Math.min(Math.max((window.scrollY || 0) / docH, 0), 1);
+        applyOpticsVars(curScroll);
+      });
+    };
+
+    window.addEventListener('pointermove', handlePointerMove, { passive: true });
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      if (pointerRafRef.current !== null) {
+        window.cancelAnimationFrame(pointerRafRef.current);
+        pointerRafRef.current = null;
+      }
+    };
   }, []);
 
   useEffect(() => {
@@ -80,6 +142,14 @@ export function useScrollAtmosphere(options = {}) {
       const progress = Math.min(Math.max(y / docHeight, 0), 1);
       setScrollProgress(progress);
       setParallaxOffset(Math.round(y * 0.18));
+
+      const optics = computeLightOptics({
+        pointerX: pointerRef.current.x,
+        pointerY: pointerRef.current.y,
+        scrollProgress: progress,
+      });
+      document.documentElement.style.setProperty('--lg-angle', `${optics.lightAngleDeg}deg`);
+      document.documentElement.style.setProperty('--lg-caustic-shift', `${optics.causticShiftPx}px`);
 
       const viewportMid = window.innerHeight * 0.42;
       let chosenZone = 'zone-a';
@@ -192,6 +262,9 @@ export function useScrollAtmosphere(options = {}) {
       '--zone-grid-opacity': String(zoneStyles.gridOpacity),
       '--zone-pcb-opacity': String(zoneStyles.pcbOpacity),
       '--parallax-x': `${-Math.min(parallaxOffset, 420)}px`,
+      '--lg-angle': `${GLASS_OPTICS_DEFAULTS.lightAngleDeg}deg`,
+      '--lg-spot-x': `${GLASS_OPTICS_DEFAULTS.spotXPercent}%`,
+      '--lg-spot-y': `${GLASS_OPTICS_DEFAULTS.spotYPercent}%`,
     }),
     [parallaxOffset, zoneStyles]
   );

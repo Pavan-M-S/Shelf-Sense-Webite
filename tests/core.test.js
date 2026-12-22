@@ -34,6 +34,12 @@ import {
   getThemeById,
   getThemesForMode,
 } from '../src/core/themes.js';
+import {
+  computeLightOptics,
+  createHorizontalBevelMapUri,
+  createVerticalBevelMapUri,
+  detectRefractionEngine,
+} from '../src/core/liquidGlass.js';
 
 describe('authGuard (pure passcode & session engine)', () => {
   const testConfig = { passcode: 'TEST_PASS_1234', sessionTimeoutMinutes: 30 };
@@ -471,5 +477,35 @@ describe('themes (2 modes x 12 color themes)', () => {
     expect(getThemeById(THEME_MODES.DARK, 'cyber-cyan').onAccent).toBe('#031015');
     expect(getThemeById(THEME_MODES.DARK, 'violet-nebula').onAccent).toBe('#ffffff');
     expect(getThemeById(THEME_MODES.LIGHT, 'daylight-sky').onAccent).toBe('#ffffff');
+  });
+});
+
+describe('liquidGlass (optical ray-bending & SVG bevel maps)', () => {
+  it('computes bounded light angle and caustic spot coordinates from pointer and scroll', () => {
+    const start = computeLightOptics({ pointerX: 0, pointerY: 0, scrollProgress: 0 });
+    const shifted = computeLightOptics({ pointerX: 1, pointerY: 1, scrollProgress: 1 });
+    expect(start.lightAngleDeg).toBeGreaterThanOrEqual(0);
+    expect(start.lightAngleDeg).toBeLessThan(360);
+    expect(shifted.spotXPercent).toBeGreaterThan(start.spotXPercent);
+    expect(shifted.spotYPercent).toBeGreaterThan(start.spotYPercent);
+    expect(shifted.causticShiftPx).toBeGreaterThan(start.causticShiftPx);
+  });
+
+  it('builds valid RGB channel displacement bevel map URIs with neutral centers', () => {
+    const xUri = decodeURIComponent(createHorizontalBevelMapUri({ bezelPercent: 12 }));
+    const yUri = decodeURIComponent(createVerticalBevelMapUri({ bezelPercent: 16 }));
+    expect(xUri).toContain('rgb(128,0,0)');
+    expect(xUri).toContain('rgb(248,0,0)');
+    expect(yUri).toContain('rgb(0,128,0)');
+    expect(yUri).toContain('rgb(0,248,0)');
+  });
+
+  it('selects gecko-optical on Firefox so backdrop-filter blur never drops', () => {
+    expect(
+      detectRefractionEngine({ userAgent: 'Mozilla/5.0 (X11; Linux x86_64; rv:136.0) Gecko/20100101 Firefox/136.0' })
+    ).toBe('gecko-optical');
+    expect(
+      detectRefractionEngine({ userAgent: 'Mozilla/5.0 Chrome/134.0.0.0 Safari/537.36' })
+    ).toBe('blink');
   });
 });

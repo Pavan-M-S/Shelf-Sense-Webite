@@ -1619,7 +1619,7 @@ export default function DeveloperAdminPanel({
           role="dialog"
           aria-modal="true"
         >
-          <div className="liquid-glass-strong w-full max-w-md rounded-3xl p-6 space-y-4 border border-rose-400/35">
+          <div className="liquid-glass-strong liquid-glass-dialog w-full max-w-md rounded-3xl p-6 space-y-4 border border-rose-400/35">
             <div className="flex items-center gap-3 text-rose-200">
               <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-rose-500/20 border border-rose-400/35">
                 <Trash2 className="h-5 w-5" />

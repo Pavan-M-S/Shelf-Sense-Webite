@@ -251,7 +251,7 @@ export default function Navbar({
                   {/* Hover Sub-Headings Liquid Glass Dropdown Menu (pt-2.5 bridge prevents hover gap) */}
                   {menuOpen && (
                     <div className="absolute left-1/2 -translate-x-1/2 top-full pt-2.5 w-72 z-50">
-                      <div className="liquid-glass-strong rounded-2xl p-2 space-y-1">
+                      <div className="liquid-glass-strong liquid-glass-dialog rounded-2xl p-2 space-y-1">
                         <div className="px-3 py-1.5 border-b border-white/10 flex items-center justify-between">
                           <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-cyan-300">
                             {sec.label}
@@ -416,7 +416,7 @@ export default function Navbar({
 
       {/* Mobile Nav Drawer */}
       {mode === 'customer' && mobileMenuOpen && (
-        <div className="pointer-events-auto md:hidden mx-auto max-w-7xl mt-2 liquid-glass-strong rounded-2xl p-3 flex flex-col gap-1">
+        <div className="pointer-events-auto md:hidden mx-auto max-w-7xl mt-2 liquid-glass-strong liquid-glass-dialog rounded-2xl p-3 flex flex-col gap-1">
           <div className="flex items-center justify-between px-3 py-2 border-b border-white/10 mb-1">
             <span className={`font-mono text-[11px] font-semibold ${isOnline ? 'text-emerald-300' : 'text-rose-300'}`}>
               {isOnline ? 'ONLINE' : 'OFFLINE'} • {liveTime}
