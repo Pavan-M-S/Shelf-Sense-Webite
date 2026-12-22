@@ -9,8 +9,19 @@ import { BookMarked, CheckCircle2, Layers, ShieldAlert, Sparkles } from 'lucide-
  */
 export default function SmartRackVisualizer({ rackGroups = [], loading = false, error = null }) {
   const [selectedRack, setSelectedRack] = useState('all');
-  const [selectedBook, setSelectedBook] = useState(null);
+  const [selectedBookId, setSelectedBookId] = useState(null);
   const [previewLitSlot, setPreviewLitSlot] = useState(null);
+
+  const selectedBook = useMemo(() => {
+    if (!selectedBookId) return null;
+    for (const rg of rackGroups) {
+      for (const sg of rg.shelves) {
+        const found = sg.books.find((b) => b.id === selectedBookId);
+        if (found) return found;
+      }
+    }
+    return null;
+  }, [rackGroups, selectedBookId]);
 
   useEffect(() => {
     if (!previewLitSlot) return undefined;
@@ -26,7 +37,7 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false, 
   }, [rackGroups, selectedRack]);
 
   const handleSelectBook = (book) => {
-    setSelectedBook(book);
+    setSelectedBookId(book.id);
     setPreviewLitSlot(`${book.rack}-${book.shelf}`);
   };
 

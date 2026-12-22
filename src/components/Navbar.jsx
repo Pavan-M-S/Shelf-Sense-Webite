@@ -133,7 +133,11 @@ export default function Navbar({
         pulse: false,
       };
     }
-    if (telemetry?.hasError) {
+    const badgeHasError =
+      mode === 'admin'
+        ? telemetry?.hasError
+        : telemetry?.publicHasError ?? telemetry?.hasError;
+    if (badgeHasError) {
       return {
         label: 'SYNC ERR',
         dotClass: 'bg-rose-400',

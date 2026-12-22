@@ -386,4 +386,65 @@ describe('UI Components & Pages SSR Smoke Checks', () => {
     );
     expect(backdropHtml).toContain('<svg');
   });
+
+  it('handles edge cases: customer vs admin sync badge errors, STUDENT_SCAN_SUCCESS, and switch drawer', () => {
+    const publicSafeNavHtml = renderToStaticMarkup(
+      <Navbar
+        mode="customer"
+        customerSection="about"
+        onSelectCustomerSection={() => {}}
+        onNavigateMode={() => {}}
+        onOpenPasscodeModal={() => {}}
+        onLockAdmin={() => {}}
+        isAdminUnlocked={false}
+        telemetry={{ ...MOCK_TELEMETRY, hasError: true, publicHasError: false }}
+      />
+    );
+    expect(publicSafeNavHtml).toContain('LIVE • eur3');
+    expect(publicSafeNavHtml).not.toContain('SYNC ERR');
+
+    const adminErrNavHtml = renderToStaticMarkup(
+      <Navbar
+        mode="admin"
+        customerSection="about"
+        onSelectCustomerSection={() => {}}
+        onNavigateMode={() => {}}
+        onOpenPasscodeModal={() => {}}
+        onLockAdmin={() => {}}
+        isAdminUnlocked
+        telemetry={{ ...MOCK_TELEMETRY, hasError: true, publicHasError: false }}
+      />
+    );
+    expect(adminErrNavHtml).toContain('SYNC ERR');
+
+    const studentScanHero = renderToStaticMarkup(
+      <HeroBookGraphic
+        telemetry={{
+          ...MOCK_TELEMETRY,
+          latestLog: {
+            id: '2026-12-22_100001',
+            eventType: 'STUDENT_SCAN_SUCCESS',
+            studentName: 'M.A. Pavan',
+            studentUID: '8DC0FA6B',
+            bookTitle: '',
+            bookUID: '',
+            shelf: 1,
+            rack: 1,
+          },
+        }}
+      />
+    );
+    expect(studentScanHero).toContain('M.A. Pavan • Waiting for Book Scan');
+    expect(studentScanHero).not.toContain('Untitled Book');
+
+    const switchDrawerHtml = renderToStaticMarkup(
+      <RawDocDrawer
+        doc={MOCK_SWITCHES[0]}
+        collectionName={COLLECTION_NAMES.SWITCHES_CONNECTION}
+        onClose={() => {}}
+      />
+    );
+    expect(switchDrawerHtml).toContain('SW1');
+    expect(switchDrawerHtml).toContain('SERIES_AND_C_NO');
+  });
 });

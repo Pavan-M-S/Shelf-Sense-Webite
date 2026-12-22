@@ -65,15 +65,17 @@ export default function HeroBookGraphic({ telemetry }) {
   const targetRack = latestLog?.rack ?? '—';
   const targetShelf = latestLog?.shelf ?? '—';
   const sampleTitle = hasLiveLog
-    ? latestLog.bookTitle || 'Untitled Book'
-    : telemetry?.hasError
-    ? 'Firestore Read Blocked (Permission Denied)'
+    ? latestLog.eventType === 'STUDENT_SCAN_SUCCESS'
+      ? `${latestLog.studentName || 'Student'} • Waiting for Book Scan`
+      : latestLog.bookTitle || latestLog.action || latestLog.eventType || 'Scanned Book'
+    : telemetry?.publicHasError || telemetry?.hasError
+    ? 'Firestore Read Blocked (Check Rules)'
     : telemetry?.isLoading
     ? 'Syncing live Firestore stream...'
     : 'No live scan logs recorded yet';
   const sampleUid = hasLiveLog
-    ? latestLog.bookUID || latestLog.id
-    : telemetry?.hasError
+    ? latestLog.bookUID || latestLog.studentUID || latestLog.id
+    : telemetry?.publicHasError || telemetry?.hasError
     ? 'CHECK RULES'
     : 'AWAITING SCAN';
 
@@ -290,10 +292,10 @@ export default function HeroBookGraphic({ telemetry }) {
               </div>
             </div>
 
-            {/* 60-LED WS2812B Strip Zone Matrix (GPIO 13) */}
+            {/* 60-LED WS2812B Strip Zone Matrix */}
             <div className="rounded-2xl bg-black/40 border border-white/10 p-3">
               <div className="flex items-center justify-between text-[10px] font-mono text-slate-400 mb-2">
-                <span>WS2812B STRIP (GPIO 13)</span>
+                <span>WS2812B 60-LED STRIP</span>
                 <span className={resolvedZoneIdx >= 0 ? 'text-emerald-300' : 'text-slate-400'}>
                   {resolvedZoneIdx >= 0 ? `ZONE ${resolvedZoneIdx + 1} LIT` : '60 LEDs IDLE'}
                 </span>

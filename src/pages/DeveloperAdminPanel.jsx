@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   BookPlus,
@@ -149,10 +149,21 @@ export default function DeveloperAdminPanel({
   // Delete Confirmation Modal State
   const [deleteTarget, setDeleteTarget] = useState(null); // { mode: 'single' | 'bulk', ids: string[], label: string }
 
+  const toastTimerRef = useRef(null);
+
+  useEffect(
+    () => () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    },
+    []
+  );
+
   const notify = (type, message) => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     setToast({ type, message, ts: Date.now() });
-    setTimeout(() => {
-      setToast((curr) => (curr && Date.now() - curr.ts >= 4200 ? null : curr));
+    toastTimerRef.current = setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
     }, 4300);
   };
 
@@ -373,8 +384,14 @@ export default function DeveloperAdminPanel({
           : `Deleted ${ids.length} documents from ${activeTab}.`
       );
       setDeleteTarget(null);
-      if (editingRowId && ids.includes(editingRowId)) {
-        setEditingRowId(null);
+      if (editingRowId) {
+        const rawEditId = editingRowId.includes('::')
+          ? editingRowId.split('::').pop()
+          : editingRowId;
+        if (ids.includes(editingRowId) || ids.includes(rawEditId)) {
+          setEditingRowId(null);
+          setEditDraft({});
+        }
       }
     } catch (err) {
       notify('error', err?.message || 'Delete operation failed.');
@@ -789,8 +806,21 @@ export default function DeveloperAdminPanel({
               Firestore Error ({activeTab}): {activeCollection?.error || telemetry.errorMessage}
             </p>
             <p className="text-xs text-rose-100/80 mt-0.5">
-              Check Firebase Console → Firestore Database → Rules for project{' '}
-              <code className="font-mono text-white">{telemetry.projectId || 'shelf-sense-f86ba'}</code>.
+              {activeTab === COLLECTION_NAMES.SWITCHES_CONNECTION ? (
+                <>
+                  Add <code className="font-mono text-white">match /switches_connection/&#123;switchId&#125; &#123; allow read, write: if true; &#125;</code> in Firebase Console → Firestore Rules for{' '}
+                  <code className="font-mono text-white">{telemetry.projectId || 'shelf-sense-f86ba'}</code>.
+                </>
+              ) : isLibraryLogCollection(activeTab) ? (
+                <>
+                  Ensure <code className="font-mono text-white">match /library_logs/&#123;document=**&#125; &#123; allow read, write: if true; &#125;</code> is enabled in Firebase Console → Firestore Rules.
+                </>
+              ) : (
+                <>
+                  Check Firebase Console → Firestore Database → Rules for project{' '}
+                  <code className="font-mono text-white">{telemetry.projectId || 'shelf-sense-f86ba'}</code>.
+                </>
+              )}
             </p>
           </div>
         </div>
@@ -1113,7 +1143,9 @@ export default function DeveloperAdminPanel({
             </div>
 
             {(() => {
-              const pinCheck = getSwitchPinConstraints(Number(switchForm.pin), {
+              const trimmedPin = String(switchForm.pin ?? '').trim();
+              if (!trimmedPin) return null;
+              const pinCheck = getSwitchPinConstraints(Number(trimmedPin), {
                 boardType: boardProfile,
               });
               if (pinCheck.reason) {
@@ -1183,6 +1215,10 @@ export default function DeveloperAdminPanel({
                   value={switchForm.pin}
                   onChange={(e) => {
                     const nextPin = e.target.value;
+                    if (String(nextPin).trim() === '') {
+                      setSwitchForm((f) => ({ ...f, pin: nextPin }));
+                      return;
+                    }
                     const c = getSwitchPinConstraints(Number(nextPin), { boardType: boardProfile });
                     setSwitchForm((f) => ({
                       ...f,
@@ -1275,15 +1311,43 @@ export default function DeveloperAdminPanel({
               </div>
 
               <div className="lg:col-span-1">
+                <label className="block font-mono text-[10px] uppercase text-slate-400 mb-1">
+                  Active
+                </label>
                 <button
-                  type="submit"
-                  disabled={adminAuth.mutationBusy}
-                  className="w-full inline-flex items-center justify-center gap-1 rounded-xl bg-cyan-400/25 border border-cyan-300/50 px-3 py-2 text-xs font-semibold text-cyan-100 hover:bg-cyan-400/35 disabled:opacity-50"
+                  type="button"
+                  onClick={() => setSwitchForm((f) => ({ ...f, active: !f.active }))}
+                  className={`w-full rounded-xl px-2.5 py-2 font-mono text-xs font-semibold border ${
+                    switchForm.active
+                      ? 'bg-emerald-400/20 border-emerald-400/40 text-emerald-200'
+                      : 'bg-rose-500/20 border-rose-400/40 text-rose-200'
+                  }`}
                 >
-                  <Plus className="h-3.5 w-3.5" />
-                  Save
+                  {switchForm.active ? 'true' : 'false'}
                 </button>
               </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+              <div className="flex items-center gap-2">
+                <label className="font-mono text-[10px] uppercase text-slate-400 whitespace-nowrap">
+                  Wiring:
+                </label>
+                <input
+                  type="text"
+                  value={switchForm.wiring}
+                  onChange={(e) => setSwitchForm((f) => ({ ...f, wiring: e.target.value }))}
+                  className="w-48 rounded-lg bg-black/60 border border-white/15 px-2.5 py-1.5 font-mono text-xs text-cyan-200 focus:outline-none focus:border-cyan-400"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={adminAuth.mutationBusy}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-cyan-400/25 border border-cyan-300/50 px-5 py-2 text-xs font-semibold text-cyan-100 hover:bg-cyan-400/35 disabled:opacity-50"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Save Switch Config
+              </button>
             </div>
           </form>
         )}

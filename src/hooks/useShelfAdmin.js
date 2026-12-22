@@ -23,11 +23,31 @@ import { useFirestoreCollection } from './useFirestoreCollection.js';
  * @param {{ storage?: object, db?: object, adminConfigOverride?: object }} [options]
  */
 export function useShelfAdmin(options = {}) {
-  const { storage, db = null, adminConfigOverride = null } = options;
+  const {
+    storage,
+    db = null,
+    adminConfigOverride = null,
+    enableAdminCollections = null,
+  } = options;
+
+  const authStatus = useMemo(
+    () => getAdminAuthStatus(adminConfigOverride),
+    [adminConfigOverride]
+  );
+
+  const [session, setSession] = useState(() => readAdminSession(storage));
+  const [mutationBusy, setMutationBusy] = useState(false);
+
+  const isAdminUnlocked = Boolean(session?.unlocked && Date.now() < session.expiresAt);
+  const adminStreamsEnabled =
+    enableAdminCollections !== null ? Boolean(enableAdminCollections) : isAdminUnlocked;
 
   const books = useFirestoreCollection(COLLECTION_NAMES.BOOKS, { db });
   const students = useFirestoreCollection(COLLECTION_NAMES.STUDENTS, { db });
-  const switches = useFirestoreCollection(COLLECTION_NAMES.SWITCHES_CONNECTION, { db });
+  const switches = useFirestoreCollection(COLLECTION_NAMES.SWITCHES_CONNECTION, {
+    db,
+    enabled: adminStreamsEnabled,
+  });
   const successfulLogs = useFirestoreCollection(
     COLLECTION_NAMES.LIBRARY_LOGS_SUCCESSFUL,
     { db }
@@ -40,7 +60,10 @@ export function useShelfAdmin(options = {}) {
     COLLECTION_NAMES.LIBRARY_LOGS_ANONYMOUS,
     { db }
   );
-  const commandsLog = useFirestoreCollection(COLLECTION_NAMES.COMMANDS_LOG, { db });
+  const commandsLog = useFirestoreCollection(COLLECTION_NAMES.COMMANDS_LOG, {
+    db,
+    enabled: adminStreamsEnabled,
+  });
 
   const libraryLogs = useMemo(() => {
     const merged = [
@@ -111,16 +134,6 @@ export function useShelfAdmin(options = {}) {
     },
     [anonymousLogs, getLogHookByPath, successfulLogs, unsuccessfulLogs]
   );
-
-  const authStatus = useMemo(
-    () => getAdminAuthStatus(adminConfigOverride),
-    [adminConfigOverride]
-  );
-
-  const [session, setSession] = useState(() => readAdminSession(storage));
-  const [mutationBusy, setMutationBusy] = useState(false);
-
-  const isAdminUnlocked = Boolean(session?.unlocked && Date.now() < session.expiresAt);
 
   // Enforce automatic session timeout
   useEffect(() => {
@@ -462,12 +475,7 @@ export function useShelfAdmin(options = {}) {
         libraryLogs.error ||
         commandsLog.error
     );
-    const isLoading =
-      books.loading &&
-      students.loading &&
-      switches.loading &&
-      libraryLogs.loading &&
-      commandsLog.loading;
+    const isLoading = books.loading || students.loading || libraryLogs.loading;
     const isConnected =
       books.isConnected ||
       students.isConnected ||
@@ -477,8 +485,7 @@ export function useShelfAdmin(options = {}) {
     const fromCache =
       books.fromCache &&
       students.fromCache &&
-      libraryLogs.fromCache &&
-      commandsLog.fromCache;
+      libraryLogs.fromCache;
 
     const syncedTimes = [
       books.syncedAt,
