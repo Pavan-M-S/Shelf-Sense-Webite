@@ -11,12 +11,14 @@ import {
   validateBookInput,
   validateLibraryLogUpdate,
   validateStudentInput,
+  validateSwitchInput,
 } from '../core/schemas.js';
 import { useFirestoreCollection } from './useFirestoreCollection.js';
 
 /**
  * Pure React orchestrator hook (DOM-free, React Native compatible) that streams all
- * four ShelfSense Firestore collections in real time and exposes passcode-gated CRUD actions.
+ * ShelfSense Firestore collections & log subcollections in real time and exposes
+ * passcode-gated CRUD actions.
  *
  * @param {{ storage?: object, db?: object, adminConfigOverride?: object }} [options]
  */
@@ -25,6 +27,7 @@ export function useShelfAdmin(options = {}) {
 
   const books = useFirestoreCollection(COLLECTION_NAMES.BOOKS, { db });
   const students = useFirestoreCollection(COLLECTION_NAMES.STUDENTS, { db });
+  const switches = useFirestoreCollection(COLLECTION_NAMES.SWITCHES_CONNECTION, { db });
   const successfulLogs = useFirestoreCollection(
     COLLECTION_NAMES.LIBRARY_LOGS_SUCCESSFUL,
     { db }
@@ -48,37 +51,34 @@ export function useShelfAdmin(options = {}) {
       String(b.timestamp || b.id).localeCompare(String(a.timestamp || a.id))
     );
 
-    const lastSyncedAt =
-      [
-        successfulLogs.lastSyncedAt,
-        unsuccessfulLogs.lastSyncedAt,
-        anonymousLogs.lastSyncedAt,
-      ]
-        .filter(Boolean)
-        .sort()
-        .pop() || null;
+    const syncedAtCandidates = [
+      successfulLogs.syncedAt,
+      unsuccessfulLogs.syncedAt,
+      anonymousLogs.syncedAt,
+    ].filter(Boolean);
+    const syncedAt = syncedAtCandidates.length > 0 ? Math.max(...syncedAtCandidates) : null;
 
     return {
       data: merged,
       loading:
-        successfulLogs.loading ||
-        unsuccessfulLogs.loading ||
+        successfulLogs.loading &&
+        unsuccessfulLogs.loading &&
         anonymousLogs.loading,
       error:
         successfulLogs.error ||
         unsuccessfulLogs.error ||
         anonymousLogs.error ||
         null,
-      isLive:
-        successfulLogs.isLive ||
-        unsuccessfulLogs.isLive ||
-        anonymousLogs.isLive,
+      isConnected:
+        successfulLogs.isConnected ||
+        unsuccessfulLogs.isConnected ||
+        anonymousLogs.isConnected,
       fromCache:
-        successfulLogs.fromCache ||
-        unsuccessfulLogs.fromCache ||
+        successfulLogs.fromCache &&
+        unsuccessfulLogs.fromCache &&
         anonymousLogs.fromCache,
       isConfigured: books.isConfigured,
-      lastSyncedAt,
+      syncedAt,
       projectId: successfulLogs.projectId || books.projectId,
       region: successfulLogs.region || books.region || 'eur3',
     };
@@ -275,6 +275,62 @@ export function useShelfAdmin(options = {}) {
     [runMutation, students]
   );
 
+  // ---- Switches Connection CRUD (`switches_connection`) ----
+  const createSwitch = useCallback(
+    (input, optionsArg = {}) =>
+      runMutation(async () => {
+        const check = validateSwitchInput(input, {
+          requireDocId: true,
+          boardType: optionsArg.boardType || '30pin',
+        });
+        if (!check.ok) {
+          const firstMsg = Object.values(check.errors)[0];
+          const err = new Error(firstMsg || 'Invalid switch configuration.');
+          err.fieldErrors = check.errors;
+          throw err;
+        }
+        return switches.addDocument(check.id, check.payload, { overwrite: false });
+      }),
+    [runMutation, switches]
+  );
+
+  const updateSwitch = useCallback(
+    (docId, input, optionsArg = {}) =>
+      runMutation(async () => {
+        const check = validateSwitchInput(
+          { ...input, docId },
+          {
+            requireDocId: true,
+            boardType: optionsArg.boardType || '30pin',
+          }
+        );
+        if (!check.ok) {
+          const firstMsg = Object.values(check.errors)[0];
+          const err = new Error(firstMsg || 'Invalid switch update.');
+          err.fieldErrors = check.errors;
+          throw err;
+        }
+        return switches.updateDocument(docId, check.payload);
+      }),
+    [runMutation, switches]
+  );
+
+  const toggleSwitchActive = useCallback(
+    (docId, currentActive) =>
+      runMutation(() => switches.updateDocument(docId, { active: !currentActive })),
+    [runMutation, switches]
+  );
+
+  const deleteSwitch = useCallback(
+    (docId) => runMutation(() => switches.deleteDocument(docId)),
+    [runMutation, switches]
+  );
+
+  const bulkDeleteSwitches = useCallback(
+    (docIds) => runMutation(() => switches.bulkDeleteDocuments(docIds)),
+    [runMutation, switches]
+  );
+
   // ---- Library Logs CRUD (across library_logs/records/{successful,unsuccessful,anonymous}) ----
   const updateLibraryLog = useCallback(
     (docId, input, collectionPath = null) =>
@@ -361,6 +417,8 @@ export function useShelfAdmin(options = {}) {
       (log) => log.eventType === 'BOOK_RETURNED'
     ).length;
     const notReturnedCount = unsuccessfulLogs.data.length;
+    const totalSwitches = switches.data.length;
+    const activeSwitches = switches.data.filter((sw) => sw.active).length;
 
     // Group books physically by Rack -> Shelf -> sorted Books
     const rackMap = new Map();
@@ -394,14 +452,26 @@ export function useShelfAdmin(options = {}) {
       }));
 
     const isConfigured = books.isConfigured;
+    const publicHasError = Boolean(
+      books.error || students.error || libraryLogs.error
+    );
     const hasError = Boolean(
-      books.error || students.error || libraryLogs.error || commandsLog.error
+      books.error ||
+        students.error ||
+        switches.error ||
+        libraryLogs.error ||
+        commandsLog.error
     );
     const isLoading =
-      books.loading && students.loading && libraryLogs.loading && commandsLog.loading;
+      books.loading &&
+      students.loading &&
+      switches.loading &&
+      libraryLogs.loading &&
+      commandsLog.loading;
     const isConnected =
       books.isConnected ||
       students.isConnected ||
+      switches.isConnected ||
       libraryLogs.isConnected ||
       commandsLog.isConnected;
     const fromCache =
@@ -413,6 +483,7 @@ export function useShelfAdmin(options = {}) {
     const syncedTimes = [
       books.syncedAt,
       students.syncedAt,
+      switches.syncedAt,
       libraryLogs.syncedAt,
       commandsLog.syncedAt,
     ].filter(Boolean);
@@ -425,6 +496,8 @@ export function useShelfAdmin(options = {}) {
       activeRatio: totalBooks > 0 ? activeBooks / totalBooks : 1,
       totalStudents,
       activeStudents,
+      totalSwitches,
+      activeSwitches,
       totalLibraryLogs: libraryLogs.data.length,
       totalCommandLogs: commandsLog.data.length,
       securityAlertCount,
@@ -436,8 +509,16 @@ export function useShelfAdmin(options = {}) {
       isConnected,
       fromCache,
       hasError,
+      publicHasError,
       errorMessage:
-        books.error || students.error || libraryLogs.error || commandsLog.error || null,
+        books.error ||
+        students.error ||
+        libraryLogs.error ||
+        switches.error ||
+        commandsLog.error ||
+        null,
+      publicErrorMessage:
+        books.error || students.error || libraryLogs.error || null,
       successfulLogsCount,
       unsuccessfulLogsCount,
       anonymousLogsCount,
@@ -445,16 +526,18 @@ export function useShelfAdmin(options = {}) {
       notReturnedCount,
       logsError: libraryLogs.error,
       booksError: books.error,
+      switchesError: switches.error,
       lastSyncedAt,
       projectId: books.projectId,
       region: books.region || 'eur3',
     };
-  }, [anonymousLogs.data, books, commandsLog, libraryLogs, students, successfulLogs.data, unsuccessfulLogs.data]);
+  }, [anonymousLogs.data, books, commandsLog, libraryLogs, students, successfulLogs.data, switches, unsuccessfulLogs.data]);
 
   return {
     collections: {
       [COLLECTION_NAMES.BOOKS]: books,
       [COLLECTION_NAMES.STUDENTS]: students,
+      [COLLECTION_NAMES.SWITCHES_CONNECTION]: switches,
       [COLLECTION_NAMES.LIBRARY_LOGS]: libraryLogs,
       [COLLECTION_NAMES.LIBRARY_LOGS_SUCCESSFUL]: successfulLogs,
       [COLLECTION_NAMES.LIBRARY_LOGS_UNSUCCESSFUL]: unsuccessfulLogs,
@@ -482,6 +565,11 @@ export function useShelfAdmin(options = {}) {
       toggleStudentActive,
       deleteStudent,
       bulkDeleteStudents,
+      createSwitch,
+      updateSwitch,
+      toggleSwitchActive,
+      deleteSwitch,
+      bulkDeleteSwitches,
       updateLibraryLog,
       deleteLibraryLog,
       bulkDeleteLibraryLogs,

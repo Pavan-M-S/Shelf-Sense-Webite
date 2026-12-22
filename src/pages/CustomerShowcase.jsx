@@ -43,26 +43,26 @@ const WORKFLOW_STEPS = [
   {
     step: '02',
     title: 'Book RFID Scan (18s Window)',
-    badge: 'f(uid) → (S, R)',
+    badge: 'f(uid) → (S, R, Slot)',
     detail:
-      'Within the 18-second non-blocking session window, patron scans the book tag. Spatial Coordinate Hash resolves (Shelf, Rack) and optional Limit Switch slot (1–4) in NVS ROM ("books").',
+      'Within the 18-second non-blocking session window, patron scans the book tag. Spatial Coordinate Hash resolves (Shelf, Rack) and optional slot (1–3) in NVS ROM ("books").',
     hardware: 'MIFARE 1K Book Tag • NVS Flash Lookup',
   },
   {
     step: '03',
     title: 'WS2812B Zone & 16×2 LCD Guidance',
-    badge: 'GPIO 13 • 0x27 LCD',
+    badge: 'LED Strip • 0x27 LCD',
     detail:
-      'The target 15-LED segment lights up on the 60-LED WS2812B strip while the 16×2 I2C LCD scrolls the full book title, coordinates, and live 18s placement countdown for wired bays.',
-    hardware: 'WS2812B 60-LED Strip (GPIO 13) • 16×2 I2C LCD',
+      'The target 15-LED segment lights up on the 60-LED WS2812B strip (GPIO 2 on 30-pin / GPIO 13 on 38-pin) while the 16×2 I2C LCD scrolls the full title, coordinates & 18s countdown.',
+    hardware: 'WS2812B 60-LED Strip • 16×2 I2C LCD',
   },
   {
     step: '04',
     title: 'Limit-Switch Confirm & Split Sync',
-    badge: 'SW#1–4 → FIRESTORE',
+    badge: 'SW1–12 → FIRESTORE',
     detail:
-      'When the book presses its target physical limit switch (PRESENT within 18s), BOOK_RETURNED logs to library_logs/records/successful; missed returns log BOOK_NOT_RETURNED (unsuccessful) and scan anomalies log to anonymous.',
-    hardware: 'Limit Switches (SW#1–4) • Buzzer (GPIO 27) • Core 0 Sync',
+      'When the book presses its target wired limit switch (2-in-series C+NO, SW1–12 on 30-pin or SW1–4 on 38-pin) within 18s, BOOK_RETURNED logs to library_logs/records/successful; timeouts log BOOK_NOT_RETURNED (unsuccessful) and anomalies log to anonymous.',
+    hardware: 'Limit Switches (C+NO Series) • Buzzer (GPIO 27) • Core 0 Sync',
   },
 ];
 
@@ -72,15 +72,15 @@ const CAPABILITIES = [
     title: 'Sub-50ms Offline NVS Cache',
     tag: '20-Record Buffer',
     description:
-      'Stores student rosters ("students"), book catalogs ("books"), and a 20-record off_logs buffer in ESP32 NVS Flash so circulation never stalls during Wi-Fi outages.',
+      'Stores student rosters ("students"), book catalogs ("books"), switch pin configs ("switches"), and 20 off_logs in ESP32 NVS Flash so circulation never stalls offline.',
     accent: 'cyan',
   },
   {
     icon: Sparkles,
     title: '60-LED WS2812B Shelf Guidance',
-    tag: '4 Zones • GPIO 13',
+    tag: '4 Zones • Strip LED',
     description:
-      'Divides 60 NeoPixel LEDs into four 15-LED shelf/rack segments (0–14, 15–29, 30–44, 45–59) with 75% Red calibration and brightness capped at 60/255 for MB102 power safety.',
+      'Divides 60 NeoPixel LEDs into four 15-LED shelf/rack segments (0–14, 15–29, 30–44, 45–59; GPIO 2 on 30-pin / GPIO 13 on 38-pin) capped at 60/255 brightness.',
     accent: 'emerald',
   },
   {
@@ -96,7 +96,7 @@ const CAPABILITIES = [
     title: 'Dual-Core FreeRTOS Multiprocessing',
     tag: 'AMP Core 1 + Core 0',
     description:
-      'Core 1 (Priority 3) runs zero-latency RC522 polling, limit-switch debouncing, strip & LCD UI; Core 0 (Priority 1) handles Firebase Auth, 20s idle diff sync & 15s offline flush.',
+      'Core 1 (Priority 3) runs zero-latency RC522 polling, limit-switch debouncing & LCD UI; Core 0 (Priority 1) handles Firebase sync every 20s idle (alternating switches_connection + uptsw) & 15s offline flush.',
     accent: 'indigo',
   },
   {
@@ -139,14 +139,14 @@ const HARDWARE_SPECS = [
   {
     name: '60-LED WS2812B Strip',
     role: '4-Zone Shelf Guidance',
-    spec: 'DIN=GPIO 13 • 4 Shelf Zones (LEDs 0–14, 15–29, 30–44, 45–59) • Brightness Capped 60/255',
+    spec: 'DIN=GPIO 2 (30-pin) / GPIO 13 (38-pin) • 4 Zones (LEDs 0–14, 15–29, 30–44, 45–59) • Brightness 60/255',
     rail: 'External 5V / MB102',
   },
   {
-    name: 'Limit Switches (SW#1–4)',
+    name: 'Limit Switches (SW1–SW12)',
     role: 'Physical Return Sensors',
-    spec: 'Mechanical micro-switches wired to bay slots SW#1–3 (S1 R1) & SW#4 (S1 R2) confirming PRESENT vs EMPTY within 18s',
-    rail: '3.3V Pull-Up GPIO',
+    spec: 'SW1–SW12 (30-pin: 24 switches 2-in-series C+NO across slots 1–3) or SW1–SW4 (38-pin); GPIO 34–39 use ext 10kΩ INPUT, GPIO 12 uses INPUT_PULLUP',
+    rail: '3.3V Pull-Up / Ext 10kΩ',
   },
   {
     name: 'Status LEDs & Active Buzzer',
@@ -159,7 +159,7 @@ const HARDWARE_SPECS = [
 const FAQ_ITEMS = [
   {
     q: 'How does ShelfSense verify whether a scanned book was actually placed on the shelf?',
-    a: 'After an authenticated patron scans a book tag, Core 1 lights the target WS2812B LED zone, scrolls "Shelf:X Rack:Y" on the 16×2 I2C LCD, and monitors wired physical limit switches (SW#1–4) for 18 seconds. Pressing the target switch logs BOOK_RETURNED under library_logs/records/successful; failing to place it within 18s logs BOOK_NOT_RETURNED under library_logs/records/unsuccessful.',
+    a: 'After an authenticated patron scans a book tag, Core 1 lights the target WS2812B LED zone, scrolls "Shelf:X Rack:Y" on the 16×2 I2C LCD, and monitors wired C+NO limit switches (SW1–SW12 on 30-pin ESP32 across slots 1–3 per shelf/rack, or SW1–SW4 on 38-pin) for 18 seconds. Pressing the switch logs BOOK_RETURNED under library_logs/records/successful; missing the 18s window logs BOOK_NOT_RETURNED under library_logs/records/unsuccessful.',
   },
   {
     q: 'What happens if the school library loses Wi-Fi connectivity?',
@@ -265,8 +265,8 @@ const LIMITATIONS_LIST = [
     mitigation: 'Mitigated by an angled ergonomic scan pad and an 18-second guided book-scan window.',
   },
   {
-    issue: 'Selective Limit-Switch Coverage (SW#1–4 Wired Bays)',
-    mitigation: 'Physical limit switches verify book presence on SW#1–3 (S1 R1) & SW#4 (S1 R2); unwired bays log GUIDANCE_ONLY_NO_SWITCH and scale onto spare GPIOs.',
+    issue: 'Switch Pin Constraints & Series Wiring',
+    mitigation: 'Input-only GPIOs 34–39 require external 10kΩ 3.3V pull-ups (INPUT) and GPIO 12 must stay INPUT_PULLUP; synced dynamically from Firestore switches_connection (boot + alternate 20s idle cycles + uptsw).',
   },
   {
     issue: 'Initial Book Tagging Effort',
@@ -1156,12 +1156,12 @@ export default function CustomerShowcase({
             </div>
           </div>
 
-          {/* Firestore Error Banner (shown clearly if Security Rules block access) */}
-          {telemetry.hasError && (
+          {/* Firestore Error Banner (shown clearly if Security Rules block public access) */}
+          {(telemetry.publicHasError ?? telemetry.hasError) && (
             <div className="rounded-2xl border border-rose-400/40 bg-rose-500/10 p-4 sm:p-5 space-y-2">
               <div className="flex items-center gap-2 text-sm font-semibold text-rose-200">
                 <ShieldAlert className="h-4 w-4 shrink-0 text-rose-300" />
-                <span>Cloud Firestore Sync Blocked ({telemetry.errorMessage})</span>
+                <span>Cloud Firestore Sync Blocked ({telemetry.publicErrorMessage || telemetry.errorMessage})</span>
               </div>
               <p className="text-xs sm:text-sm text-rose-100/85 leading-relaxed">
                 {telemetry.logsError && !telemetry.booksError ? (
@@ -1261,11 +1261,15 @@ export default function CustomerShowcase({
                   <div className="space-y-2">
                     {(telemetry.sortedLogs || []).slice(0, 2).map((log) => {
                       const cat = String(log.category || '').toLowerCase();
+                      const isStudentWait = log.eventType === 'STUDENT_SCAN_SUCCESS';
+                      const isPreNtp = String(log.timestamp || log.id || '').startsWith('1970-01-01');
                       const pillClass =
                         cat === 'anonymous' || log.eventType === 'SECURITY_ALERT'
                           ? 'bg-rose-500/15 border-rose-400/35 text-rose-200'
                           : cat === 'unsuccessful' || log.eventType === 'BOOK_NOT_RETURNED'
                           ? 'bg-amber-400/15 border-amber-400/30 text-amber-200'
+                          : isStudentWait
+                          ? 'bg-cyan-400/15 border-cyan-300/35 text-cyan-200'
                           : 'bg-emerald-400/15 border-emerald-400/30 text-emerald-300';
                       return (
                         <div
@@ -1274,13 +1278,16 @@ export default function CustomerShowcase({
                         >
                           <div className="min-w-0">
                             <p className="text-xs font-semibold text-white truncate">
-                              {log.action || log.bookTitle || log.eventType}
+                              {isStudentWait
+                                ? `${log.studentName || 'Student'} • Waiting for Book Scan`
+                                : log.bookTitle || log.action || log.eventType}
                             </p>
                             <p className="text-[11px] text-slate-400 truncate">
                               {log.studentName || 'Patron'} • S{log.shelf ?? 0} R{log.rack ?? 0}
                               {log.switchInfo && log.switchInfo !== 'None'
                                 ? ` • ${log.switchInfo}`
                                 : ''}
+                              {isPreNtp ? ' • Pre-NTP' : ''}
                             </p>
                           </div>
                           <span

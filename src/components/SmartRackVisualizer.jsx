@@ -112,7 +112,7 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false, 
                 </span>
                 {selectedBook.slot && (
                   <span className="rounded-full bg-cyan-400/15 border border-cyan-300/35 px-2 py-0.5 font-mono text-[10px] font-semibold text-cyan-200">
-                    Limit Switch SW #{selectedBook.slot}
+                    Slot #{selectedBook.slot}
                   </span>
                 )}
               </div>
@@ -120,9 +120,9 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false, 
                 Mapped to{' '}
                 <span className="font-mono text-emerald-300">
                   Shelf {selectedBook.shelf} • Rack {selectedBook.rack}
-                  {selectedBook.slot ? ` • SW #${selectedBook.slot}` : ' • Auto Slot'}
+                  {selectedBook.slot ? ` • Slot #${selectedBook.slot}` : ' • Auto Slot'}
                 </span>{' '}
-                — Illuminates the target 15-LED WS2812B zone on <span className="font-mono text-cyan-300">GPIO 13</span>, displays coordinates on the 16×2 I2C LCD, and verifies return placement via limit switch when wired.
+                — Illuminates the target 15-LED WS2812B zone and verifies physical return placement via wired limit switches when active.
               </p>
             </div>
           </div>
@@ -255,7 +255,7 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false, 
                                     </span>
                                     {book.slot && (
                                       <span className="rounded bg-cyan-400/20 border border-cyan-300/35 px-1 font-mono text-[8px] font-bold text-cyan-200">
-                                        SW{book.slot}
+                                        Slot{book.slot}
                                       </span>
                                     )}
                                   </div>

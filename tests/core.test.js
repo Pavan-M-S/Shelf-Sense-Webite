@@ -10,6 +10,7 @@ import {
   COLLECTION_NAMES,
   computeHeapDelta,
   formatHeapDelta,
+  getSwitchPinConstraints,
   maskUid,
   normalizeDocument,
   normalizeUid,
@@ -18,6 +19,7 @@ import {
   validateHexUid,
   validateLibraryLogUpdate,
   validateStudentInput,
+  validateSwitchInput,
 } from '../src/core/schemas.js';
 import {
   buildCsvContent,
@@ -242,6 +244,7 @@ describe('schemas (exact Firestore normalization & validators)', () => {
     expect(invalidBook.errors.slot).toBeTruthy();
 
     expect(validateStudentInput({ uid: '37e09604', name: 'Shivank', active: true }).ok).toBe(true);
+    expect(validateBookInput({ uid: '53DF90CD530001', name: 'Out of bounds slot', shelf: 1, rack: 1, slot: 4 }).ok).toBe(false);
     expect(validateLibraryLogUpdate({ eventType: '', statusNote: 'ok' }).ok).toBe(false);
     expect(
       validateLibraryLogUpdate({
@@ -251,6 +254,90 @@ describe('schemas (exact Firestore normalization & validators)', () => {
         statusNote: 'SW#1 -> PRESENT',
       }).ok
     ).toBe(true);
+  });
+
+  it('normalizes and enforces ESP32 GPIO/pullup rules on switches_connection', () => {
+    const sw = normalizeDocument(COLLECTION_NAMES.SWITCHES_CONNECTION, 'SW9', {
+      id: 9,
+      pin: 34,
+      pullup: 'INPUT',
+      shelf: 2,
+      rack: 2,
+      slot: 3,
+      bookUID: '53de90cd530001',
+      active: true,
+      wiring: 'SERIES_AND_C_NO',
+    });
+    expect(sw.id).toBe('SW9');
+    expect(sw.switchId).toBe(9);
+    expect(sw.bookUID).toBe('53DE90CD530001');
+    expect(toFirestoreSerializableDoc(COLLECTION_NAMES.SWITCHES_CONNECTION, sw)).toMatchObject({
+      _docId: 'SW9',
+      id: 9,
+      pin: 34,
+      pullup: 'INPUT',
+    });
+
+    // GPIO 34-39 must use INPUT
+    expect(getSwitchPinConstraints(34).requiredPullup).toBe('INPUT');
+    expect(
+      validateSwitchInput({
+        docId: 'SW9',
+        switchId: 9,
+        pin: 34,
+        pullup: 'INPUT_PULLUP',
+        shelf: 1,
+        rack: 1,
+        slot: 1,
+      }).ok
+    ).toBe(false);
+    expect(
+      validateSwitchInput({
+        docId: 'SW9',
+        switchId: 9,
+        pin: 34,
+        pullup: 'INPUT',
+        shelf: 1,
+        rack: 1,
+        slot: 1,
+      }).ok
+    ).toBe(true);
+
+    // GPIO 12 must use INPUT_PULLUP
+    expect(
+      validateSwitchInput({
+        docId: 'SW2',
+        switchId: 2,
+        pin: 12,
+        pullup: 'INPUT',
+        shelf: 1,
+        rack: 1,
+        slot: 2,
+      }).ok
+    ).toBe(false);
+    expect(
+      validateSwitchInput({
+        docId: 'SW2',
+        switchId: 2,
+        pin: 12,
+        pullup: 'INPUT_PULLUP',
+        shelf: 1,
+        rack: 1,
+        slot: 2,
+      }).ok
+    ).toBe(true);
+
+    // Reserved, peripheral, and LED strip pins rejected
+    expect(getSwitchPinConstraints(5).allowed).toBe(false);
+    expect(getSwitchPinConstraints(2, { boardType: '30pin' }).allowed).toBe(false);
+    expect(getSwitchPinConstraints(13, { boardType: '30pin' }).allowed).toBe(true);
+    expect(getSwitchPinConstraints(13, { boardType: '38pin' }).allowed).toBe(false);
+    expect(
+      validateSwitchInput(
+        { docId: 'SW5', switchId: 5, pin: 32, pullup: 'INPUT_PULLUP', shelf: 1, rack: 1, slot: 1 },
+        { boardType: '38pin' }
+      ).ok
+    ).toBe(false);
   });
 });
 
@@ -341,6 +428,18 @@ describe('tableEngine (sorting, filtering, pagination, exports)', () => {
       'NOT_RETURNED_TIMEOUT',
       'RETURNED_SWITCH_ACTIVE',
     ]);
+
+    const switchRows = [
+      { id: 'SW1', switchId: 1, pin: 13, pullup: 'INPUT_PULLUP', shelf: 1, rack: 1, slot: 1, active: true },
+      { id: 'SW9', switchId: 9, pin: 34, pullup: 'INPUT', shelf: 2, rack: 2, slot: 1, active: true },
+    ];
+    const filteredSwitches = processTableRows(switchRows, {
+      collectionName: COLLECTION_NAMES.SWITCHES_CONNECTION,
+      filters: { pullup: 'INPUT' },
+    });
+    expect(filteredSwitches.filteredCount).toBe(1);
+    expect(filteredSwitches.pageRows[0].id).toBe('SW9');
+    expect(filteredSwitches.facetOptions.pullups).toEqual(['INPUT', 'INPUT_PULLUP']);
   });
 
   it('exports RFC-4180 CSV and JSON cleanly', () => {

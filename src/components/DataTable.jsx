@@ -15,7 +15,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { formatHeapDelta, maskUid } from '../core/schemas.js';
+import { SWITCH_CLI_COMMANDS, formatHeapDelta, maskUid } from '../core/schemas.js';
 import {
   buildCsvContent,
   buildJsonContent,
@@ -77,6 +77,7 @@ export default function DataTable({
     active: 'all',
     rack: 'all',
     shelf: 'all',
+    pullup: 'all',
     category: 'all',
     eventType: 'all',
     returnStatus: 'all',
@@ -101,6 +102,7 @@ export default function DataTable({
       active: 'all',
       rack: 'all',
       shelf: 'all',
+      pullup: 'all',
       category: 'all',
       eventType: 'all',
       returnStatus: 'all',
@@ -126,9 +128,12 @@ export default function DataTable({
     }
   }, [storageKey, visibleCols]);
 
+  const getRowSelectionKey = (row) =>
+    row?._collectionPath ? `${row._collectionPath}::${row.id}` : String(row?.id ?? '');
+
   // Clear stale selections if rows disappear from Firestore
   useEffect(() => {
-    const idSet = new Set(rows.map((r) => r.id));
+    const idSet = new Set(rows.map((r) => getRowSelectionKey(r)));
     setSelectedIds((prev) => {
       if (prev.size === 0) return prev;
       const next = new Set();
@@ -171,6 +176,7 @@ export default function DataTable({
       filters.active !== 'all' ||
       filters.rack !== 'all' ||
       filters.shelf !== 'all' ||
+      filters.pullup !== 'all' ||
       filters.category !== 'all' ||
       filters.eventType !== 'all' ||
       filters.returnStatus !== 'all' ||
@@ -184,6 +190,7 @@ export default function DataTable({
       active: 'all',
       rack: 'all',
       shelf: 'all',
+      pullup: 'all',
       category: 'all',
       eventType: 'all',
       returnStatus: 'all',
@@ -208,9 +215,6 @@ export default function DataTable({
       return { ...prev, [key]: prev[key] === false };
     });
   };
-
-  const getRowSelectionKey = (row) =>
-    row?._collectionPath ? `${row._collectionPath}::${row.id}` : String(row?.id ?? '');
 
   const pageIds = processed.pageRows.map((r) => getRowSelectionKey(r));
   const allPageSelected =
@@ -356,6 +360,7 @@ export default function DataTable({
       const isPositive =
         val === 'successful' ||
         val === 'SUCCESS' ||
+        val === 'INPUT_PULLUP' ||
         val === 'RETURNED_SWITCH_ACTIVE' ||
         val === 'GUIDANCE_ONLY_NO_SWITCH';
       const isWaiting = val === 'WAITING' || val === 'WAITING_BOOK_SCAN';
@@ -366,6 +371,7 @@ export default function DataTable({
         val === 'FAILED';
       const isWarning =
         val === 'unsuccessful' ||
+        val === 'INPUT' ||
         val === 'NOT_RETURNED_TIMEOUT' ||
         val === 'TIMEOUT' ||
         val === 'ABANDONED_BEFORE_BOOK' ||
@@ -405,7 +411,7 @@ export default function DataTable({
       }
       return (
         <span className="inline-flex items-center rounded-full bg-cyan-400/15 border border-cyan-300/35 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-cyan-200 whitespace-nowrap">
-          SW #{slotNum}
+          Slot #{slotNum}
         </span>
       );
     }
@@ -428,9 +434,18 @@ export default function DataTable({
     }
 
     if (col.type === 'code') {
+      const rawStr = String(rawValue || '').trim();
+      const isSwitchCmd =
+        col.key === 'command' && SWITCH_CLI_COMMANDS.includes(rawStr.toLowerCase());
       return (
-        <code className="font-mono text-xs text-cyan-200 bg-white/[0.04] rounded px-1.5 py-0.5 max-w-[200px] inline-block truncate align-bottom">
-          {rawValue || '—'}
+        <code
+          className={`font-mono text-xs rounded px-1.5 py-0.5 max-w-[200px] inline-block truncate align-bottom ${
+            isSwitchCmd
+              ? 'text-emerald-200 bg-emerald-400/15 border border-emerald-400/30'
+              : 'text-cyan-200 bg-white/[0.04]'
+          }`}
+        >
+          {rawStr || '—'}
         </code>
       );
     }
@@ -647,6 +662,25 @@ export default function DataTable({
               {facets.shelves.map((s) => (
                 <option key={s} value={s}>
                   Shelf {s}
+                </option>
+              ))}
+            </select>
+          )}
+
+          {facets.pullups?.length > 0 && (
+            <select
+              aria-label="Filter by Pull-Up Mode"
+              value={filters.pullup}
+              onChange={(e) => {
+                setFilters((f) => ({ ...f, pullup: e.target.value }));
+                setPage(1);
+              }}
+              className="rounded-xl bg-black/50 border border-white/15 px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-cyan-400/60"
+            >
+              <option value="all">All Pull-Up Modes</option>
+              {facets.pullups.map((p) => (
+                <option key={p} value={p}>
+                  {p}
                 </option>
               ))}
             </select>

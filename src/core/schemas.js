@@ -7,6 +7,7 @@
 export const COLLECTION_NAMES = {
   BOOKS: 'book_names',
   STUDENTS: 'student_names',
+  SWITCHES_CONNECTION: 'switches_connection',
   LIBRARY_LOGS: 'library_logs/records/all',
   LIBRARY_LOGS_SUCCESSFUL: 'library_logs/records/successful',
   LIBRARY_LOGS_UNSUCCESSFUL: 'library_logs/records/unsuccessful',
@@ -22,6 +23,26 @@ export const LIBRARY_LOG_SUBCOLLECTIONS = [
 
 export const HEX_UID_REGEX = /^[0-9A-F]{4,32}$/;
 export const LOG_DOC_ID_REGEX = /^\d{4}-\d{2}-\d{2}_\d{6}(_\d+)?$/;
+export const SWITCH_DOC_ID_REGEX = /^SW([1-9]|1[0-2])$/;
+
+export const SWITCH_PULLUP_MODES = ['INPUT_PULLUP', 'INPUT'];
+export const SWITCH_WIRING_DEFAULT = 'SERIES_AND_C_NO';
+export const INPUT_ONLY_GPIOS = [34, 35, 36, 39];
+export const BOOT_PULLUP_REQUIRED_GPIOS = [12];
+export const DISALLOWED_RESERVED_GPIOS = [
+  0, 1, 3, 6, 7, 8, 9, 10, 11, 20, 24, 28, 29, 30, 31, 37, 38,
+];
+export const DISALLOWED_PERIPHERAL_GPIOS = [4, 5, 18, 19, 21, 22, 23, 25, 26, 27];
+export const DEFAULT_SWITCH_GPIOS_30PIN = [
+  13, 12, 14, 15, 16, 17, 32, 33, 34, 35, 36, 39,
+];
+export const SWITCH_CLI_COMMANDS = [
+  'romsw',
+  'uptsw',
+  'clrsw',
+  'clruptsw',
+  'testswitches',
+];
 
 export const LIBRARY_EVENT_TYPES = [
   'STUDENT_SCAN_SUCCESS',
@@ -78,7 +99,8 @@ export const COLLECTION_META = {
     id: COLLECTION_NAMES.BOOKS,
     label: 'Books',
     title: 'Books Catalogue',
-    description: 'Registered RFID-tagged books mapped to shelf, rack & optional limit switch slot (1–4).',
+    description:
+      'Registered RFID-tagged books mapped to shelf (1=L, 2=R), rack (1=Bot, 2=Top) & optional slot (1–3).',
     idLabel: 'RFID Tag UID',
   },
   [COLLECTION_NAMES.STUDENTS]: {
@@ -87,6 +109,14 @@ export const COLLECTION_META = {
     title: 'Authorized Patrons',
     description: 'MIFARE Classic 1K student RFID cards authorized for library access.',
     idLabel: 'Card UID',
+  },
+  [COLLECTION_NAMES.SWITCHES_CONNECTION]: {
+    id: COLLECTION_NAMES.SWITCHES_CONNECTION,
+    label: 'Switches Connection',
+    title: 'Physical Limit Switches Config',
+    description:
+      'GPIO & pull-up wiring map for SW1–SW12 (30-pin: 24 switches 2-in-series C+NO) or SW1–SW4 (38-pin).',
+    idLabel: 'Switch Doc ID',
   },
   [COLLECTION_NAMES.LIBRARY_LOGS_SUCCESSFUL]: {
     id: COLLECTION_NAMES.LIBRARY_LOGS_SUCCESSFUL,
@@ -131,13 +161,25 @@ export const COLLECTION_COLUMNS = {
     { key: 'name', label: 'Book Title', type: 'string', sortable: true, defaultVisible: true },
     { key: 'shelf', label: 'Shelf', type: 'number', sortable: true, defaultVisible: true },
     { key: 'rack', label: 'Rack', type: 'number', sortable: true, defaultVisible: true },
-    { key: 'slot', label: 'Switch Slot', type: 'slot', sortable: true, defaultVisible: true },
+    { key: 'slot', label: 'Slot (1–3)', type: 'slot', sortable: true, defaultVisible: true },
     { key: 'active', label: 'Active', type: 'boolean', sortable: true, defaultVisible: true },
   ],
   [COLLECTION_NAMES.STUDENTS]: [
     { key: 'id', label: 'Card UID', type: 'uid', sortable: true, defaultVisible: true },
     { key: 'name', label: 'Student Name', type: 'string', sortable: true, defaultVisible: true },
     { key: 'active', label: 'Authorized', type: 'boolean', sortable: true, defaultVisible: true },
+  ],
+  [COLLECTION_NAMES.SWITCHES_CONNECTION]: [
+    { key: 'id', label: 'Doc ID', type: 'uid', sortable: true, defaultVisible: true },
+    { key: 'switchId', label: 'ID #', type: 'number', sortable: true, defaultVisible: true },
+    { key: 'pin', label: 'GPIO Pin', type: 'number', sortable: true, defaultVisible: true },
+    { key: 'pullup', label: 'Pull-Up', type: 'statusBadge', sortable: true, defaultVisible: true },
+    { key: 'shelf', label: 'Shelf', type: 'number', sortable: true, defaultVisible: true },
+    { key: 'rack', label: 'Rack', type: 'number', sortable: true, defaultVisible: true },
+    { key: 'slot', label: 'Slot (1–3)', type: 'slot', sortable: true, defaultVisible: true },
+    { key: 'bookUID', label: 'Book UID', type: 'uid', sortable: true, defaultVisible: true },
+    { key: 'wiring', label: 'Wiring', type: 'code', sortable: true, defaultVisible: true },
+    { key: 'active', label: 'Active', type: 'boolean', sortable: true, defaultVisible: true },
   ],
   [COLLECTION_NAMES.LIBRARY_LOGS_SUCCESSFUL]: LIBRARY_LOG_COLUMNS,
   [COLLECTION_NAMES.LIBRARY_LOGS_UNSUCCESSFUL]: LIBRARY_LOG_COLUMNS,
@@ -183,6 +225,69 @@ export function isLibraryLogCollection(collectionName) {
     collectionName === COLLECTION_NAMES.LIBRARY_LOGS ||
     LIBRARY_LOG_SUBCOLLECTIONS.includes(collectionName)
   );
+}
+
+/**
+ * Evaluates ESP32 GPIO safety & pull-up requirements for `switches_connection`.
+ */
+export function getSwitchPinConstraints(pin, { boardType = '30pin' } = {}) {
+  const pinNum = Number(pin);
+  if (!Number.isInteger(pinNum) || pinNum < 0 || pinNum > 39) {
+    return {
+      allowed: false,
+      reason: 'GPIO pin must be an integer between 0 and 39.',
+      requiredPullup: null,
+    };
+  }
+
+  if (DISALLOWED_RESERVED_GPIOS.includes(pinNum)) {
+    return {
+      allowed: false,
+      reason: `GPIO ${pinNum} is reserved/unsafe on ESP32 (flash SPI, UART0, or non-existent pin).`,
+      requiredPullup: null,
+    };
+  }
+
+  if (DISALLOWED_PERIPHERAL_GPIOS.includes(pinNum)) {
+    return {
+      allowed: false,
+      reason: `GPIO ${pinNum} is already used by ShelfSense peripherals (RC522/LCD/LEDs/Buzzer).`,
+      requiredPullup: null,
+    };
+  }
+
+  const ledStripPin = boardType === '38pin' ? 13 : 2;
+  if (pinNum === ledStripPin) {
+    return {
+      allowed: false,
+      reason: `GPIO ${pinNum} is assigned to LED_STRIP_PIN on the ${
+        boardType === '38pin' ? '38-pin' : '30-pin'
+      } ESP32 board profile.`,
+      requiredPullup: null,
+    };
+  }
+
+  if (INPUT_ONLY_GPIOS.includes(pinNum)) {
+    return {
+      allowed: true,
+      reason: `GPIO ${pinNum} is input-only (no internal pull-up): must use pullup = "INPUT" with an external 10kΩ resistor to 3.3V.`,
+      requiredPullup: 'INPUT',
+    };
+  }
+
+  if (BOOT_PULLUP_REQUIRED_GPIOS.includes(pinNum)) {
+    return {
+      allowed: true,
+      reason: `GPIO ${pinNum} (MTDI strapping pin) must stay "INPUT_PULLUP" with no external pull-up resistor.`,
+      requiredPullup: 'INPUT_PULLUP',
+    };
+  }
+
+  return {
+    allowed: true,
+    reason: null,
+    requiredPullup: null,
+  };
 }
 
 /**
@@ -257,7 +362,7 @@ export function normalizeDocument(collectionName, id, rawData = {}) {
       name: String(data.title ?? data.name ?? ''),
       shelf: toFiniteInt(data.shelf ?? data.shelfNumber, 1),
       rack: toFiniteInt(data.rack ?? data.rackNumber, 1),
-      slot: parsedSlot !== null && parsedSlot >= 1 && parsedSlot <= 4 ? parsedSlot : null,
+      slot: parsedSlot !== null && parsedSlot >= 1 && parsedSlot <= 3 ? parsedSlot : null,
     };
   }
 
@@ -266,6 +371,24 @@ export function normalizeDocument(collectionName, id, rawData = {}) {
       id: String(id),
       active: Boolean(data.active),
       name: String(data.name ?? ''),
+    };
+  }
+
+  if (collectionName === COLLECTION_NAMES.SWITCHES_CONNECTION) {
+    const docMatch = String(id).toUpperCase().match(SWITCH_DOC_ID_REGEX);
+    const inferredSwitchId = docMatch ? Number(docMatch[1]) : 1;
+    const rawPullup = String(data.pullup ?? 'INPUT_PULLUP').trim().toUpperCase();
+    return {
+      id: String(id),
+      switchId: toFiniteInt(data.id, inferredSwitchId),
+      pin: toFiniteInt(data.pin, 13),
+      pullup: SWITCH_PULLUP_MODES.includes(rawPullup) ? rawPullup : 'INPUT_PULLUP',
+      shelf: toFiniteInt(data.shelf, 1),
+      rack: toFiniteInt(data.rack, 1),
+      slot: toFiniteInt(data.slot, 1),
+      bookUID: data.bookUID ? normalizeUid(data.bookUID) : '',
+      active: data.active === undefined ? true : Boolean(data.active),
+      wiring: String(data.wiring ?? SWITCH_WIRING_DEFAULT),
     };
   }
 
@@ -320,7 +443,7 @@ export function normalizeDocument(collectionName, id, rawData = {}) {
 
 /**
  * Validates input for creating or updating a document in `book_names`.
- * Writes exact ESP32 schema keys: `name`, `shelf`, `rack`, `active`, plus optional `slot` (1..4).
+ * Writes exact ESP32 schema keys: `name`, `shelf`, `rack`, `active`, plus optional `slot` (1..3).
  */
 export function validateBookInput(input = {}, { requireUid = true } = {}) {
   const errors = {};
@@ -335,7 +458,7 @@ export function validateBookInput(input = {}, { requireUid = true } = {}) {
     }
   }
 
-  const name = String(input.name ?? '').trim();
+  const name = String(input.name ?? input.title ?? '').trim();
   if (!name) {
     errors.name = 'Book title is required.';
   }
@@ -355,8 +478,8 @@ export function validateBookInput(input = {}, { requireUid = true } = {}) {
   let slotValue = null;
   if (hasSlot) {
     const parsedSlot = Number(rawSlot);
-    if (!Number.isInteger(parsedSlot) || parsedSlot < 1 || parsedSlot > 4) {
-      errors.slot = 'Switch slot must be an integer between 1 and 4 (or leave unset for auto).';
+    if (!Number.isInteger(parsedSlot) || parsedSlot < 1 || parsedSlot > 3) {
+      errors.slot = 'Slot must be an integer between 1 and 3 (or leave unset for auto).';
     } else {
       slotValue = parsedSlot;
     }
@@ -381,6 +504,103 @@ export function validateBookInput(input = {}, { requireUid = true } = {}) {
     id: uid,
     hasSlot: slotValue !== null,
     payload,
+  };
+}
+
+/**
+ * Validates input for creating or updating a document in `switches_connection`.
+ * Enforces ESP32 GPIO safety rules, pull-up rules (`INPUT` for 34-39, `INPUT_PULLUP` for 12),
+ * and `SW1`..`SW12` (30-pin) / `SW1`..`SW4` (38-pin) doc IDs.
+ */
+export function validateSwitchInput(
+  input = {},
+  { requireDocId = true, boardType = '30pin' } = {}
+) {
+  const errors = {};
+  const maxSwitches = boardType === '38pin' ? 4 : 12;
+
+  const rawDocId = String(input.docId ?? '').trim().toUpperCase();
+  let normalizedDocId = '';
+  let docIndex = null;
+
+  if (requireDocId || rawDocId) {
+    const match = rawDocId.match(SWITCH_DOC_ID_REGEX);
+    if (!match) {
+      errors.docId = `Switch Doc ID must be SW1–SW${maxSwitches} (e.g. SW1).`;
+    } else {
+      docIndex = Number(match[1]);
+      if (docIndex > maxSwitches) {
+        errors.docId = `For ${boardType} ESP32 boards, Doc ID must be SW1–SW${maxSwitches}.`;
+      } else {
+        normalizedDocId = `SW${docIndex}`;
+      }
+    }
+  }
+
+  const rawSwitchId = input.switchId ?? input.id ?? docIndex;
+  const switchIdNum = Number(rawSwitchId);
+  if (!Number.isInteger(switchIdNum) || switchIdNum < 1 || switchIdNum > maxSwitches) {
+    errors.switchId = `Switch integer ID must be between 1 and ${maxSwitches}.`;
+  }
+
+  const pinNum = Number(input.pin);
+  const pinCheck = getSwitchPinConstraints(pinNum, { boardType });
+  if (!pinCheck.allowed) {
+    errors.pin = pinCheck.reason;
+  }
+
+  const pullup = String(input.pullup ?? '').trim().toUpperCase();
+  if (!SWITCH_PULLUP_MODES.includes(pullup)) {
+    errors.pullup = 'Pull-up mode must be "INPUT_PULLUP" or "INPUT".';
+  } else if (pinCheck.allowed && pinCheck.requiredPullup && pullup !== pinCheck.requiredPullup) {
+    errors.pullup = pinCheck.reason;
+  }
+
+  const shelfNum = Number(input.shelf);
+  if (!Number.isInteger(shelfNum) || (shelfNum !== 1 && shelfNum !== 2)) {
+    errors.shelf = 'Shelf must be 1 (Left) or 2 (Right).';
+  }
+
+  const rackNum = Number(input.rack);
+  if (!Number.isInteger(rackNum) || (rackNum !== 1 && rackNum !== 2)) {
+    errors.rack = 'Rack must be 1 (Bottom) or 2 (Top).';
+  }
+
+  const slotNum = Number(input.slot);
+  if (!Number.isInteger(slotNum) || slotNum < 1 || slotNum > 3) {
+    errors.slot = 'Slot must be an integer between 1 and 3.';
+  }
+
+  const rawBookUid = String(input.bookUID ?? '').trim();
+  let bookUID = '';
+  if (rawBookUid) {
+    const uidCheck = validateHexUid(rawBookUid);
+    if (!uidCheck.valid) {
+      errors.bookUID = uidCheck.error;
+    } else {
+      bookUID = uidCheck.value;
+    }
+  }
+
+  const wiring = String(input.wiring ?? SWITCH_WIRING_DEFAULT).trim() || SWITCH_WIRING_DEFAULT;
+  const active = input.active === undefined ? true : Boolean(input.active);
+  const ok = Object.keys(errors).length === 0;
+
+  return {
+    ok,
+    errors,
+    id: normalizedDocId,
+    payload: {
+      id: Number.isInteger(switchIdNum) ? switchIdNum : 1,
+      pin: Number.isInteger(pinNum) ? pinNum : 13,
+      pullup: SWITCH_PULLUP_MODES.includes(pullup) ? pullup : 'INPUT_PULLUP',
+      shelf: Number.isInteger(shelfNum) ? shelfNum : 1,
+      rack: Number.isInteger(rackNum) ? rackNum : 1,
+      slot: Number.isInteger(slotNum) ? slotNum : 1,
+      bookUID,
+      active,
+      wiring,
+    },
   };
 }
 
@@ -457,6 +677,10 @@ export function toFirestoreSerializableDoc(collectionName, record) {
   if (collectionName === COLLECTION_NAMES.COMMANDS_LOG) {
     const { id, heapDelta, ...rest } = record;
     return { _docId: id, ...rest };
+  }
+  if (collectionName === COLLECTION_NAMES.SWITCHES_CONNECTION) {
+    const { id, switchId, ...rest } = record;
+    return { _docId: id, id: switchId, ...rest };
   }
   const { id, _collectionPath, ...rest } = record;
   return { _docId: id, ...rest };

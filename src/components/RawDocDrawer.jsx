@@ -3,6 +3,7 @@ import { Check, Copy, Cpu, FileJson, Terminal, X } from 'lucide-react';
 import {
   COLLECTION_META,
   COLLECTION_NAMES,
+  SWITCH_CLI_COMMANDS,
   formatHeapDelta,
   maskUid,
   toFirestoreSerializableDoc,
@@ -129,9 +130,16 @@ export default function RawDocDrawer({ doc, collectionName, onClose, maskUidKeys
                   <span className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
                     Command
                   </span>
-                  <p className="mt-1 font-mono text-sm font-semibold text-cyan-300 break-all">
-                    {doc.command || '—'}
-                  </p>
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                    <p className="font-mono text-sm font-semibold text-cyan-300 break-all">
+                      {doc.command || '—'}
+                    </p>
+                    {SWITCH_CLI_COMMANDS.includes(String(doc.command || '').trim().toLowerCase()) && (
+                      <span className="rounded-full bg-emerald-400/15 border border-emerald-400/30 px-2 py-0.5 font-mono text-[9px] font-semibold text-emerald-300">
+                        SWITCH CLI
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 <div className="rounded-2xl bg-black/40 border border-white/10 p-3.5">
@@ -141,14 +149,20 @@ export default function RawDocDrawer({ doc, collectionName, onClose, maskUidKeys
                   <div className="mt-1 flex flex-wrap items-center gap-1.5">
                     <span
                       className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold ${
-                        doc.executionStatus === 'SUCCESS'
+                        doc.executionStatus === 'SUCCESS' || doc.executionStatus === 'COMPLETED'
                           ? 'bg-emerald-400/15 text-emerald-300 border border-emerald-400/30'
                           : 'bg-amber-400/15 text-amber-200 border border-amber-400/30'
                       }`}
                     >
                       {doc.executionStatus || 'UNKNOWN'}
                     </span>
-                    <span className="font-mono text-[10px] text-slate-300">
+                    <span
+                      className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold border ${
+                        doc.systemMode === 'REST_MODE'
+                          ? 'bg-amber-400/15 text-amber-200 border-amber-400/30'
+                          : 'bg-white/[0.05] text-slate-300 border-white/10'
+                      }`}
+                    >
                       {doc.systemMode || '—'}
                     </span>
                   </div>
@@ -201,9 +215,14 @@ export default function RawDocDrawer({ doc, collectionName, onClose, maskUidKeys
 
               {/* Side-by-Side State Diff Inspector */}
               <div className="space-y-2">
-                <span className="font-mono text-xs font-semibold text-cyan-300">
-                  NVS / RAM State Snapshot Diff
-                </span>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-mono text-xs font-semibold text-cyan-300">
+                    NVS / RAM State Snapshot Diff
+                  </span>
+                  <span className="font-mono text-[10px] text-slate-400">
+                    Includes cached Students, Books, Switches (...) &amp; Heap state
+                  </span>
+                </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <div className="rounded-2xl bg-[#04090e] border border-white/10 p-3.5">
                     <div className="font-mono text-[10px] uppercase tracking-wider text-amber-300 mb-2">

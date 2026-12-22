@@ -90,23 +90,39 @@ const MOCK_COMMANDS = [
   {
     id: '2026-11-09_230617',
     actionSummary: 'Unrecognized command received in Serial CLI.',
-    command: 'all',
+    command: 'uptsw',
     docId: '2026-11-09_230617',
     executionStatus: 'UNKNOWN_COMMAND',
     freeHeapAfter: 157760,
     freeHeapBefore: 158548,
     heapDelta: -788,
     serialOutput: 'CLI> all\n[ERR] UNKNOWN_COMMAND',
-    stateAfter: '{"mode":"NORMAL_STANDBY"}',
+    stateAfter: '{"mode":"REST_MODE","switches":"Switches (12)"}',
     stateBefore: '{"mode":"NORMAL_STANDBY"}',
-    systemMode: 'NORMAL_STANDBY',
+    systemMode: 'REST_MODE',
     timestamp: '2026-11-09 23:06:17',
+  },
+];
+
+const MOCK_SWITCHES = [
+  {
+    id: 'SW1',
+    switchId: 1,
+    pin: 13,
+    pullup: 'INPUT_PULLUP',
+    shelf: 1,
+    rack: 1,
+    slot: 1,
+    bookUID: '53129DCD530001',
+    active: true,
+    wiring: 'SERIES_AND_C_NO',
   },
 ];
 
 const MOCK_COLLECTIONS = {
   [COLLECTION_NAMES.BOOKS]: { data: MOCK_BOOKS, loading: false, error: null },
   [COLLECTION_NAMES.STUDENTS]: { data: MOCK_STUDENTS, loading: false, error: null },
+  [COLLECTION_NAMES.SWITCHES_CONNECTION]: { data: MOCK_SWITCHES, loading: false, error: null },
   [COLLECTION_NAMES.LIBRARY_LOGS]: { data: MOCK_LOGS, loading: false, error: null },
   [COLLECTION_NAMES.LIBRARY_LOGS_SUCCESSFUL]: {
     data: MOCK_LOGS_SUCCESSFUL,
@@ -133,6 +149,8 @@ const MOCK_TELEMETRY = {
   activeRatio: 0.5,
   totalStudents: 2,
   activeStudents: 1,
+  totalSwitches: 1,
+  activeSwitches: 1,
   totalLibraryLogs: 2,
   successfulLogsCount: 1,
   unsuccessfulLogsCount: 1,
@@ -145,6 +163,7 @@ const MOCK_TELEMETRY = {
   sortedLogs: MOCK_LOGS,
   logsError: null,
   booksError: null,
+  switchesError: null,
   rackGroups: [
     {
       rack: 1,
@@ -206,7 +225,7 @@ describe('UI Components & Pages SSR Smoke Checks', () => {
     expect(techHtml).toContain('Successful Returns');
     expect(techHtml).toContain('Not Returned');
     expect(techHtml).toContain('Alerts &amp; Errors');
-    expect(techHtml).toContain('SW1');
+    expect(techHtml).toContain('Slot1');
 
     // Strictly zero admin write controls in either public section
     for (const html of [aboutHtml, techHtml]) {
@@ -266,10 +285,12 @@ describe('UI Components & Pages SSR Smoke Checks', () => {
     expect(adminHtml).toContain('Add Book');
     expect(adminHtml).toContain('book_names');
     expect(adminHtml).toContain('student_names');
+    expect(adminHtml).toContain('switches_connection');
+    expect(adminHtml).toContain('Switches Connection');
     expect(adminHtml).toContain('library_logs/records/successful');
     expect(adminHtml).toContain('library_logs/records/unsuccessful');
     expect(adminHtml).toContain('library_logs/records/anonymous');
-    expect(adminHtml).toContain('Switch Slot');
+    expect(adminHtml).toContain('Slot (1–3)');
     expect(adminHtml).toContain('commands-log');
     expect(adminHtml).toContain('53129DCD530001');
   });
@@ -303,7 +324,7 @@ describe('UI Components & Pages SSR Smoke Checks', () => {
     expect(rackHtml).toContain('Rack 1');
     expect(rackHtml).toContain('>Shelf 1<');
     expect(rackHtml).toContain('>Shelf 2<');
-    expect(rackHtml).toContain('SW1');
+    expect(rackHtml).toContain('Slot1');
     expect(rackHtml.indexOf('>Shelf 2<')).toBeLessThan(rackHtml.indexOf('>Shelf 1<'));
 
     const modalHtml = renderToStaticMarkup(

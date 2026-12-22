@@ -57,9 +57,16 @@ export function useFirestoreCollection(collectionName, options = {}) {
     const unsubscribe = onSnapshot(
       colRef,
       (snapshot) => {
-        const docs = snapshot.docs.map((snap) =>
-          normalizeDocument(collectionName, snap.id, snap.data())
-        );
+        const docs = snapshot.docs
+          .filter((snap) => {
+            const raw = snap.data() || {};
+            // Defensive guard: never treat the `library_logs/records` container metadata doc as a log row
+            if (snap.id === 'records' && raw.collections && !raw.eventType) {
+              return false;
+            }
+            return true;
+          })
+          .map((snap) => normalizeDocument(collectionName, snap.id, snap.data()));
 
         setState({
           data: docs,

@@ -64,6 +64,7 @@ export function toggleSortRule(sortRules = [], key, multiColumn = false) {
 export function extractFacetOptions(rows = [], collectionName) {
   const racks = new Set();
   const shelves = new Set();
+  const pullups = new Set();
   const categories = new Set();
   const eventTypes = new Set();
   const returnStatuses = new Set();
@@ -77,6 +78,7 @@ export function extractFacetOptions(rows = [], collectionName) {
     if (row.shelf !== null && row.shelf !== undefined && Number.isFinite(Number(row.shelf))) {
       shelves.add(Number(row.shelf));
     }
+    if (row.pullup) pullups.add(String(row.pullup));
     if (row.category) categories.add(String(row.category));
     if (row.eventType) eventTypes.add(String(row.eventType));
     if (row.returnStatus) returnStatuses.add(String(row.returnStatus));
@@ -87,6 +89,7 @@ export function extractFacetOptions(rows = [], collectionName) {
   return {
     racks: Array.from(racks).sort((a, b) => a - b),
     shelves: Array.from(shelves).sort((a, b) => a - b),
+    pullups: Array.from(pullups).sort(),
     categories: Array.from(categories).sort(),
     eventTypes: Array.from(eventTypes).sort(),
     returnStatuses: Array.from(returnStatuses).sort(),
@@ -94,7 +97,8 @@ export function extractFacetOptions(rows = [], collectionName) {
     systemModes: Array.from(systemModes).sort(),
     hasActiveFilter:
       collectionName === COLLECTION_NAMES.BOOKS ||
-      collectionName === COLLECTION_NAMES.STUDENTS,
+      collectionName === COLLECTION_NAMES.STUDENTS ||
+      collectionName === COLLECTION_NAMES.SWITCHES_CONNECTION,
   };
 }
 
@@ -125,6 +129,10 @@ export function processTableRows(rows = [], options = {}) {
 
     if (filters.shelf && filters.shelf !== 'all') {
       if (Number(row.shelf) !== Number(filters.shelf)) return false;
+    }
+
+    if (filters.pullup && filters.pullup !== 'all') {
+      if (String(row.pullup) !== String(filters.pullup)) return false;
     }
 
     if (filters.category && filters.category !== 'all') {
