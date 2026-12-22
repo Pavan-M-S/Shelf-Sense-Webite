@@ -205,11 +205,11 @@ export default function Navbar({
               />
               <path
                 d="M19.5 12.2C20.9 13.1 21.8 14.4 21.8 16C21.8 17.6 20.9 18.9 19.5 19.8"
-                stroke="#34d399"
+                stroke="var(--theme-accent-2, #34d399)"
                 strokeWidth="1.8"
                 strokeLinecap="round"
               />
-              <circle cx="19" cy="16" r="1.2" fill="#00f0ff" />
+              <circle cx="19" cy="16" r="1.2" fill="var(--theme-accent, #00f0ff)" />
             </svg>
           </div>
           <div className="leading-tight whitespace-nowrap">

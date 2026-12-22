@@ -133,8 +133,8 @@ export default function HeroBookGraphic({ telemetry }) {
                   <stop offset="100%" stopColor="#04080a" stopOpacity="0" />
                 </radialGradient>
                 <linearGradient id="bookCoverGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#0f293a" />
-                  <stop offset="100%" stopColor="#07131c" />
+                  <stop offset="0%" stopColor="var(--theme-svg-surface-alt, #0f293a)" />
+                  <stop offset="100%" stopColor="var(--theme-svg-surface, #07131c)" />
                 </linearGradient>
               </defs>
 
@@ -180,7 +180,7 @@ export default function HeroBookGraphic({ telemetry }) {
                 width="124"
                 height="48"
                 rx="10"
-                fill="#07141f"
+                fill="var(--theme-svg-surface, #07141f)"
                 stroke="var(--theme-accent, #00f0ff)"
                 strokeOpacity="0.45"
                 strokeWidth="1.4"
@@ -230,8 +230,8 @@ export default function HeroBookGraphic({ telemetry }) {
                   strokeWidth="1.6"
                 />
                 <rect x="76" y="40" width="14" height="88" rx="4" fill="var(--theme-accent, #00f0ff)" fillOpacity="0.22" />
-                <line x1="100" y1="58" x2="148" y2="58" stroke="#e2e8f0" strokeOpacity="0.65" strokeWidth="2.5" strokeLinecap="round" />
-                <line x1="100" y1="68" x2="136" y2="68" stroke="#94a3b8" strokeOpacity="0.5" strokeWidth="2" strokeLinecap="round" />
+                <line x1="100" y1="58" x2="148" y2="58" stroke="var(--theme-svg-ink, #e2e8f0)" strokeOpacity="0.65" strokeWidth="2.5" strokeLinecap="round" />
+                <line x1="100" y1="68" x2="136" y2="68" stroke="var(--theme-svg-muted, #94a3b8)" strokeOpacity="0.55" strokeWidth="2" strokeLinecap="round" />
 
                 {/* Embedded Passive MIFARE 1K RFID Chip & Coil */}
                 <rect

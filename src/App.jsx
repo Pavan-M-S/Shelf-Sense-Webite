@@ -28,6 +28,7 @@ function readStoredOverride() {
     return {
       mode,
       themeId: validTheme.id,
+      createdAt: parsed?.createdAt || null,
       globalUpdatedAtSeen: parsed?.globalUpdatedAtSeen || null,
     };
   } catch {
@@ -56,13 +57,24 @@ export default function App() {
 
   const [personalOverride, setPersonalOverride] = useState(() => readStoredOverride());
 
-  // Resolve active theme: personal override (if newer than global default) OR Firestore global default
+  // Resolve active theme: personal override unless superseded by a newer Admin global broadcast
   const activeThemePref = useMemo(() => {
-    if (
+    const adminUpdatedMs = globalDefault.updatedAt
+      ? Date.parse(globalDefault.updatedAt)
+      : NaN;
+    const overrideCreatedMs = personalOverride?.createdAt
+      ? Date.parse(personalOverride.createdAt)
+      : NaN;
+
+    const supersededByNewerGlobal = Boolean(
       personalOverride &&
-      (!globalDefault.updatedAt ||
-        personalOverride.globalUpdatedAtSeen === globalDefault.updatedAt)
-    ) {
+        Number.isFinite(adminUpdatedMs) &&
+        ((Number.isFinite(overrideCreatedMs) && adminUpdatedMs > overrideCreatedMs) ||
+          (!Number.isFinite(overrideCreatedMs) &&
+            personalOverride.globalUpdatedAtSeen !== globalDefault.updatedAt))
+    );
+
+    if (personalOverride && !supersededByNewerGlobal) {
       return {
         mode: personalOverride.mode,
         themeId: personalOverride.themeId,
@@ -76,7 +88,7 @@ export default function App() {
     };
   }, [globalDefault.mode, globalDefault.themeId, globalDefault.updatedAt, personalOverride]);
 
-  // Persist personal override (or clear when reset / superseded by a newer admin broadcast)
+  // Persist personal override (or clear when superseded by a newer Admin broadcast)
   useEffect(() => {
     if (typeof window === 'undefined') return;
     try {
@@ -94,8 +106,9 @@ export default function App() {
   useEffect(() => {
     if (typeof document !== 'undefined') {
       document.documentElement.dataset.themeMode = activeThemePref.mode;
+      document.documentElement.dataset.themeId = activeThemePref.themeId;
     }
-  }, [activeThemePref.mode]);
+  }, [activeThemePref.mode, activeThemePref.themeId]);
 
   const { scrollProgress, cssVariables, registerSection } = useScrollAtmosphere({
     activeRatio: telemetry.activeRatio,
@@ -133,26 +146,7 @@ export default function App() {
       }
     };
     window.addEventListener('keydown', handleKeyDown);
-    const handleSelectCustomerSection = (sectionId, anchorId = null) => {
-    const nextSection = sectionId === 'tech' ? 'tech' : 'about';
-    setCustomerSection(nextSection);
-    setMode('customer');
-    if (typeof window === 'undefined') return;
-    if (anchorId) {
-      window.setTimeout(() => {
-        const el = document.getElementById(anchorId);
-        if (el) {
-          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        } else {
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }
-      }, 65);
-    } else {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-  };
-
-  return () => window.removeEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
   }, [adminAuth.isUnlocked]);
 
   const handleUnlockAttempt = (passcode) => {
@@ -185,6 +179,7 @@ export default function App() {
     setPersonalOverride({
       mode: safeMode,
       themeId: DEFAULT_THEME_BY_MODE[safeMode],
+      createdAt: new Date().toISOString(),
       globalUpdatedAtSeen: globalDefault.updatedAt || null,
     });
   };
@@ -195,6 +190,7 @@ export default function App() {
       return {
         mode: currentMode,
         themeId: getThemeById(currentMode, nextId).id,
+        createdAt: new Date().toISOString(),
         globalUpdatedAtSeen: globalDefault.updatedAt || null,
       };
     });
@@ -279,6 +275,17 @@ export default function App() {
             adminAuth={adminAuth}
             actions={actions}
             onSwitchToCustomer={() => setMode('customer')}
+            activeThemePref={activeThemePref}
+            onPreviewTheme={(nextMode, nextThemeId) => {
+              const safeMode =
+                nextMode === THEME_MODES.LIGHT ? THEME_MODES.LIGHT : THEME_MODES.DARK;
+              setPersonalOverride({
+                mode: safeMode,
+                themeId: getThemeById(safeMode, nextThemeId).id,
+                createdAt: new Date().toISOString(),
+                globalUpdatedAtSeen: globalDefault.updatedAt || null,
+              });
+            }}
             globalThemeDefault={globalDefault}
             onPublishGlobalTheme={handlePublishGlobalTheme}
           />

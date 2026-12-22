@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   BookPlus,
@@ -80,6 +80,8 @@ export default function DeveloperAdminPanel({
   adminAuth,
   actions,
   onSwitchToCustomer,
+  activeThemePref,
+  onPreviewTheme,
   globalThemeDefault,
   onPublishGlobalTheme,
 }) {
@@ -94,6 +96,16 @@ export default function DeveloperAdminPanel({
     () => globalThemeDefault?.themeId || DEFAULT_THEME_BY_MODE[THEME_MODES.DARK]
   );
   const [publishingTheme, setPublishingTheme] = useState(false);
+
+  // Sync draft studio with Firestore global theme updates when panel is collapsed or reloaded
+  useEffect(() => {
+    if (!themePanelOpen && globalThemeDefault?.mode) {
+      setDraftMode(globalThemeDefault.mode);
+      setDraftThemeId(
+        globalThemeDefault.themeId || DEFAULT_THEME_BY_MODE[globalThemeDefault.mode]
+      );
+    }
+  }, [globalThemeDefault?.mode, globalThemeDefault?.themeId, themePanelOpen]);
 
   // Add Book Form State
   const [bookFormOpen, setBookFormOpen] = useState(false);
@@ -728,7 +740,7 @@ export default function DeveloperAdminPanel({
           </h1>
           <p className="text-xs sm:text-sm text-slate-300">
             Real-time Cloud Firestore <code className="font-mono text-cyan-300">onSnapshot</code>{' '}
-            CRUD workspace across all four hardware &amp; library collections.
+            CRUD workspace across hardware, switch GPIO maps, and split log subcollections.
           </p>
         </div>
 
@@ -825,15 +837,32 @@ export default function DeveloperAdminPanel({
                   Default Theme for All Visitors
                 </h2>
                 <p className="text-xs text-slate-400">
-                  Saved in Firestore (<code className="font-mono text-cyan-300">site_settings/theme</code>). Current global default:{' '}
+                  Saved in Firestore (<code className="font-mono text-cyan-300">site_settings/theme</code>). Global default:{' '}
                   <strong className="text-white">
                     {globalThemeDefault?.mode === THEME_MODES.LIGHT ? 'Light' : 'Dark'} • {currentDefaultTheme.name}
                   </strong>
+                  {activeThemePref && (
+                    <span className="ml-2 text-cyan-300">
+                      • Previewing:{' '}
+                      {activeThemePref.mode === THEME_MODES.LIGHT ? 'Light' : 'Dark'} •{' '}
+                      {getThemeById(activeThemePref.mode, activeThemePref.themeId).name}
+                    </span>
+                  )}
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {onPreviewTheme && (
+                <button
+                  type="button"
+                  onClick={() => onPreviewTheme(draftMode, draftThemeId)}
+                  className="liquid-glass-pill inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold text-white hover:bg-white/15 transition-colors"
+                >
+                  <Eye className="h-3.5 w-3.5 text-cyan-300" />
+                  <span>Preview Live</span>
+                </button>
+              )}
               <button
                 type="button"
                 disabled={publishingTheme}
@@ -858,7 +887,9 @@ export default function DeveloperAdminPanel({
               type="button"
               onClick={() => {
                 setDraftMode(THEME_MODES.DARK);
-                setDraftThemeId(DEFAULT_THEME_BY_MODE[THEME_MODES.DARK]);
+                const nextId = DEFAULT_THEME_BY_MODE[THEME_MODES.DARK];
+                setDraftThemeId(nextId);
+                if (onPreviewTheme) onPreviewTheme(THEME_MODES.DARK, nextId);
               }}
               className={`inline-flex items-center justify-center gap-2 rounded-xl py-2 text-xs font-semibold transition-all ${
                 draftMode === THEME_MODES.DARK
@@ -873,7 +904,9 @@ export default function DeveloperAdminPanel({
               type="button"
               onClick={() => {
                 setDraftMode(THEME_MODES.LIGHT);
-                setDraftThemeId(DEFAULT_THEME_BY_MODE[THEME_MODES.LIGHT]);
+                const nextId = DEFAULT_THEME_BY_MODE[THEME_MODES.LIGHT];
+                setDraftThemeId(nextId);
+                if (onPreviewTheme) onPreviewTheme(THEME_MODES.LIGHT, nextId);
               }}
               className={`inline-flex items-center justify-center gap-2 rounded-xl py-2 text-xs font-semibold transition-all ${
                 draftMode === THEME_MODES.LIGHT
@@ -893,7 +926,10 @@ export default function DeveloperAdminPanel({
                 <button
                   key={t.id}
                   type="button"
-                  onClick={() => setDraftThemeId(t.id)}
+                  onClick={() => {
+                    setDraftThemeId(t.id);
+                    if (onPreviewTheme) onPreviewTheme(draftMode, t.id);
+                  }}
                   className={`text-left rounded-xl border p-2.5 transition-all ${
                     selected
                       ? 'border-cyan-300 bg-cyan-400/15 shadow-cyan-pulse'

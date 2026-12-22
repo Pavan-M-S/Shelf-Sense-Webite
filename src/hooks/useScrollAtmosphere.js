@@ -131,19 +131,29 @@ export function useScrollAtmosphere(options = {}) {
     const base = ATMOSPHERE_ZONES[activeZone] || ATMOSPHERE_ZONES['zone-a'];
     const isLight = themeMode === THEME_MODES.LIGHT;
 
-    // Zone A uses exact theme base background; other zones blend subtly while respecting selected theme
+    // Derive Zone B / C / D backgrounds directly from activeTheme.bg so every Dark/Light color palette coordinates cleanly
     const bgColor =
-      activeZone === 'zone-a'
+      !enabled || activeZone === 'zone-a'
         ? activeTheme.bg
-        : isLight
-        ? base.lightBgColor
-        : activeZone === 'zone-c' && activeRatio < 0.6
-        ? '#091620'
-        : activeTheme.bg;
+        : activeZone === 'zone-b'
+        ? `color-mix(in srgb, ${activeTheme.bg} ${isLight ? '94%' : '93%'}, ${activeTheme.accent})`
+        : activeZone === 'zone-c'
+        ? activeRatio < 0.6
+          ? `color-mix(in srgb, ${activeTheme.bg} ${isLight ? '90%' : '89%'}, ${activeTheme.accent2})`
+          : `color-mix(in srgb, ${activeTheme.bg} ${isLight ? '92%' : '91%'}, ${activeTheme.accent2})`
+        : `color-mix(in srgb, ${activeTheme.bg} ${isLight ? '95%' : '95%'}, ${activeTheme.accent})`;
+
+    const svgSurface = isLight
+      ? `color-mix(in srgb, ${activeTheme.bg} 78%, #ffffff)`
+      : `color-mix(in srgb, ${activeTheme.bg} 82%, ${activeTheme.accent})`;
+    const svgSurfaceAlt = isLight
+      ? `color-mix(in srgb, ${activeTheme.bg} 86%, ${activeTheme.accent2})`
+      : `color-mix(in srgb, ${activeTheme.bg} 82%, ${activeTheme.accent2})`;
 
     return {
       ...base,
       bgColor,
+      colorScheme: isLight ? 'light' : 'dark',
       auroraA: activeTheme.auroraA,
       auroraB: activeTheme.auroraB,
       glassBgTint: activeTheme.glassTint,
@@ -152,11 +162,18 @@ export function useScrollAtmosphere(options = {}) {
       accent: activeTheme.accent,
       accent2: activeTheme.accent2,
       accentInk: activeTheme.accentInk,
+      onAccent: activeTheme.onAccent || (isLight ? '#ffffff' : '#031015'),
+      svgSurface,
+      svgSurfaceAlt,
+      svgInk: isLight ? '#0f172a' : '#f1f5f9',
+      svgMuted: isLight ? '#475569' : '#94a3b8',
+      svgIdle: isLight ? 'rgba(15, 23, 42, 0.22)' : '#334155',
     };
-  }, [activeRatio, activeTheme, activeZone, themeMode]);
+  }, [activeRatio, activeTheme, activeZone, enabled, themeMode]);
 
   const cssVariables = useMemo(
     () => ({
+      '--theme-color-scheme': zoneStyles.colorScheme,
       '--zone-bg': zoneStyles.bgColor,
       '--zone-aurora-a': zoneStyles.auroraA,
       '--zone-aurora-b': zoneStyles.auroraB,
@@ -166,6 +183,12 @@ export function useScrollAtmosphere(options = {}) {
       '--theme-accent': zoneStyles.accent,
       '--theme-accent-2': zoneStyles.accent2,
       '--theme-accent-ink': zoneStyles.accentInk,
+      '--theme-on-accent': zoneStyles.onAccent,
+      '--theme-svg-surface': zoneStyles.svgSurface,
+      '--theme-svg-surface-alt': zoneStyles.svgSurfaceAlt,
+      '--theme-svg-ink': zoneStyles.svgInk,
+      '--theme-svg-muted': zoneStyles.svgMuted,
+      '--theme-svg-idle': zoneStyles.svgIdle,
       '--zone-grid-opacity': String(zoneStyles.gridOpacity),
       '--zone-pcb-opacity': String(zoneStyles.pcbOpacity),
       '--parallax-x': `${-Math.min(parallaxOffset, 420)}px`,

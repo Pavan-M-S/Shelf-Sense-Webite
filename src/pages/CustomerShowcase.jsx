@@ -472,9 +472,9 @@ export default function CustomerShowcase({
             className="hidden md:block absolute top-14 left-[6%] w-24 h-24 text-cyan-400/15 animate-float-slow"
             fill="none"
           >
-            <rect x="20" y="18" width="80" height="84" rx="10" stroke="currentColor" strokeWidth="1.5" />
-            <line x1="36" y1="18" x2="36" y2="102" stroke="currentColor" strokeWidth="1.2" />
-            <circle cx="70" cy="60" r="14" stroke="#34d399" strokeOpacity="0.25" strokeWidth="1.2" />
+            <rect x="20" y="18" width="80" height="84" rx="10" stroke="var(--theme-accent, currentColor)" strokeOpacity="0.32" strokeWidth="1.5" />
+            <line x1="36" y1="18" x2="36" y2="102" stroke="var(--theme-accent, currentColor)" strokeOpacity="0.28" strokeWidth="1.2" />
+            <circle cx="70" cy="60" r="14" stroke="var(--theme-accent-2, #34d399)" strokeOpacity="0.3" strokeWidth="1.2" />
           </svg>
           <svg
             viewBox="0 0 120 120"
@@ -482,8 +482,8 @@ export default function CustomerShowcase({
             style={{ animationDelay: '1.8s' }}
             fill="none"
           >
-            <circle cx="60" cy="60" r="46" stroke="currentColor" strokeWidth="1" strokeDasharray="5 5" />
-            <circle cx="60" cy="60" r="28" stroke="#00f0ff" strokeOpacity="0.22" strokeWidth="1.2" />
+            <circle cx="60" cy="60" r="46" stroke="var(--theme-accent-2, currentColor)" strokeOpacity="0.26" strokeWidth="1" strokeDasharray="5 5" />
+            <circle cx="60" cy="60" r="28" stroke="var(--theme-accent, #00f0ff)" strokeOpacity="0.28" strokeWidth="1.2" />
           </svg>
         </div>
 
@@ -819,33 +819,33 @@ export default function CustomerShowcase({
                   aria-label={`Operational step ${activeStep.step}: ${activeStep.title}`}
                 >
                   {/* Step 1: Student Card & MFRC522 */}
-                  <g opacity={activeStepIdx === 0 ? 1 : 0.42} className="transition-opacity duration-500">
-                    <rect x="18" y="34" width="84" height="54" rx="8" fill="#091a26" stroke="#00f0ff" strokeWidth="1.5" />
-                    <text x="60" y="57" textAnchor="middle" fill="#e2e8f0" fontSize="10" fontFamily="JetBrains Mono">STUDENT ID</text>
-                    <text x="60" y="72" textAnchor="middle" fill="#34d399" fontSize="8.5" fontFamily="JetBrains Mono">MIFARE 1K</text>
-                    <circle cx="60" cy="118" r="18" fill="rgba(0,240,255,0.1)" stroke="#00f0ff" strokeWidth="1.2" strokeDasharray="3 2" />
-                    <text x="60" y="121" textAnchor="middle" fill="#7dd3fc" fontSize="8" fontFamily="JetBrains Mono">13.56MHz</text>
+                  <g opacity={activeStepIdx === 0 ? 1 : 0.48} className="transition-opacity duration-500">
+                    <rect x="18" y="34" width="84" height="54" rx="8" fill="var(--theme-svg-surface, #091a26)" stroke="var(--theme-accent, #00f0ff)" strokeWidth="1.5" />
+                    <text x="60" y="57" textAnchor="middle" fill="var(--theme-svg-ink, #e2e8f0)" fontSize="10" fontFamily="JetBrains Mono">STUDENT ID</text>
+                    <text x="60" y="72" textAnchor="middle" fill="var(--theme-accent-2, #34d399)" fontSize="8.5" fontFamily="JetBrains Mono">MIFARE 1K</text>
+                    <circle cx="60" cy="118" r="18" fill="color-mix(in srgb, var(--theme-accent, #00f0ff) 12%, transparent)" stroke="var(--theme-accent, #00f0ff)" strokeWidth="1.2" strokeDasharray="3 2" />
+                    <text x="60" y="121" textAnchor="middle" fill="var(--theme-accent-ink, #7dd3fc)" fontSize="8" fontFamily="JetBrains Mono">13.56MHz</text>
                   </g>
 
                   {/* Connector 1 -> 2 */}
-                  <path d="M112 62 H148" stroke={activeStepIdx >= 1 ? '#00f0ff' : '#334155'} strokeWidth="2" strokeDasharray="4 3" />
+                  <path d="M112 62 H148" stroke={activeStepIdx >= 1 ? 'var(--theme-accent, #00f0ff)' : 'var(--theme-svg-idle, #334155)'} strokeWidth="2" strokeDasharray="4 3" />
 
                   {/* Step 2: Book Tag & Spatial Hash */}
-                  <g opacity={activeStepIdx === 1 ? 1 : 0.42} className="transition-opacity duration-500">
-                    <rect x="156" y="28" width="92" height="68" rx="8" fill="#091f2a" stroke="#34d399" strokeWidth="1.5" />
-                    <rect x="156" y="28" width="12" height="68" rx="3" fill="rgba(52,211,153,0.22)" />
-                    <text x="208" y="54" textAnchor="middle" fill="#ffffff" fontSize="10" fontFamily="JetBrains Mono">BOOK TAG</text>
-                    <text x="208" y="72" textAnchor="middle" fill="#67f7ff" fontSize="8.5" fontFamily="JetBrains Mono">f(uid)→(S,R)</text>
-                    <text x="202" y="121" textAnchor="middle" fill="#94a3b8" fontSize="8" fontFamily="JetBrains Mono">NVS &lt;50ms</text>
+                  <g opacity={activeStepIdx === 1 ? 1 : 0.48} className="transition-opacity duration-500">
+                    <rect x="156" y="28" width="92" height="68" rx="8" fill="var(--theme-svg-surface-alt, #091f2a)" stroke="var(--theme-accent-2, #34d399)" strokeWidth="1.5" />
+                    <rect x="156" y="28" width="12" height="68" rx="3" fill="color-mix(in srgb, var(--theme-accent-2, #34d399) 24%, transparent)" />
+                    <text x="208" y="54" textAnchor="middle" fill="var(--theme-svg-ink, #ffffff)" fontSize="10" fontFamily="JetBrains Mono">BOOK TAG</text>
+                    <text x="208" y="72" textAnchor="middle" fill="var(--theme-accent-ink, #67f7ff)" fontSize="8.5" fontFamily="JetBrains Mono">f(uid)→(S,R)</text>
+                    <text x="202" y="121" textAnchor="middle" fill="var(--theme-svg-muted, #94a3b8)" fontSize="8" fontFamily="JetBrains Mono">NVS &lt;50ms</text>
                   </g>
 
                   {/* Connector 2 -> 3 */}
-                  <path d="M258 62 H294" stroke={activeStepIdx >= 2 ? '#00f0ff' : '#334155'} strokeWidth="2" strokeDasharray="4 3" />
+                  <path d="M258 62 H294" stroke={activeStepIdx >= 2 ? 'var(--theme-accent, #00f0ff)' : 'var(--theme-svg-idle, #334155)'} strokeWidth="2" strokeDasharray="4 3" />
 
                   {/* Step 3: WS2812B 4-Zone Shelf Strip + 16x2 LCD */}
-                  <g opacity={activeStepIdx === 2 ? 1 : 0.5} className="transition-opacity duration-500">
-                    <rect x="302" y="28" width="104" height="106" rx="10" fill="#07141f" stroke={activeStepIdx === 2 ? '#34d399' : 'rgba(255,255,255,0.2)'} strokeWidth="1.4" />
-                    <text x="354" y="46" textAnchor="middle" fill="#94a3b8" fontSize="8.5" fontFamily="JetBrains Mono">WS2812B STRIP</text>
+                  <g opacity={activeStepIdx === 2 ? 1 : 0.52} className="transition-opacity duration-500">
+                    <rect x="302" y="28" width="104" height="106" rx="10" fill="var(--theme-svg-surface, #07141f)" stroke={activeStepIdx === 2 ? 'var(--theme-accent-2, #34d399)' : 'var(--glass-accent-border, rgba(255,255,255,0.2))'} strokeWidth="1.4" />
+                    <text x="354" y="46" textAnchor="middle" fill="var(--theme-svg-muted, #94a3b8)" fontSize="8.5" fontFamily="JetBrains Mono">WS2812B STRIP</text>
                     {/* 4 LED Zone Bars */}
                     {[0, 1, 2, 3].map((z) => (
                       <rect
@@ -855,8 +855,8 @@ export default function CustomerShowcase({
                         width="16"
                         height="38"
                         rx="4"
-                        fill={activeStepIdx === 2 && z === 0 ? '#34d399' : 'rgba(255,255,255,0.08)'}
-                        stroke={activeStepIdx === 2 && z === 0 ? '#6ee7b7' : 'rgba(255,255,255,0.18)'}
+                        fill={activeStepIdx === 2 && z === 0 ? 'var(--theme-accent-2, #34d399)' : 'color-mix(in srgb, var(--theme-svg-muted, #94a3b8) 16%, transparent)'}
+                        stroke={activeStepIdx === 2 && z === 0 ? 'var(--theme-accent, #6ee7b7)' : 'var(--glass-accent-border, rgba(255,255,255,0.18))'}
                         strokeWidth="1"
                       />
                     ))}
@@ -864,7 +864,7 @@ export default function CustomerShowcase({
                       x="354"
                       y="122"
                       textAnchor="middle"
-                      fill={activeStepIdx === 2 ? '#34d399' : '#94a3b8'}
+                      fill={activeStepIdx === 2 ? 'var(--theme-accent-2, #34d399)' : 'var(--theme-svg-muted, #94a3b8)'}
                       fontSize="8.5"
                       fontFamily="JetBrains Mono"
                     >
@@ -873,20 +873,20 @@ export default function CustomerShowcase({
                   </g>
 
                   {/* Connector 3 -> 4 */}
-                  <path d="M416 62 H446" stroke={activeStepIdx === 3 ? '#34d399' : '#334155'} strokeWidth="2" strokeDasharray="4 3" />
+                  <path d="M416 62 H446" stroke={activeStepIdx === 3 ? 'var(--theme-accent-2, #34d399)' : 'var(--theme-svg-idle, #334155)'} strokeWidth="2" strokeDasharray="4 3" />
 
                   {/* Step 4: Status LEDs, Buzzer & Cloud Sync */}
-                  <g opacity={activeStepIdx === 3 ? 1 : 0.45} className="transition-opacity duration-500">
-                    <rect x="454" y="28" width="90" height="106" rx="10" fill="#061b18" stroke={activeStepIdx === 3 ? '#34d399' : 'rgba(255,255,255,0.2)'} strokeWidth="1.5" />
-                    <text x="499" y="46" textAnchor="middle" fill="#94a3b8" fontSize="8" fontFamily="JetBrains Mono">CORE 0 SYNC</text>
-                    <circle cx="482" cy="78" r="9" fill={activeStepIdx === 3 ? '#34d399' : '#1e293b'} />
+                  <g opacity={activeStepIdx === 3 ? 1 : 0.48} className="transition-opacity duration-500">
+                    <rect x="454" y="28" width="90" height="106" rx="10" fill="var(--theme-svg-surface-alt, #061b18)" stroke={activeStepIdx === 3 ? 'var(--theme-accent-2, #34d399)' : 'var(--glass-accent-border, rgba(255,255,255,0.2))'} strokeWidth="1.5" />
+                    <text x="499" y="46" textAnchor="middle" fill="var(--theme-svg-muted, #94a3b8)" fontSize="8" fontFamily="JetBrains Mono">CORE 0 SYNC</text>
+                    <circle cx="482" cy="78" r="9" fill={activeStepIdx === 3 ? 'var(--theme-accent-2, #34d399)' : 'var(--theme-svg-idle, #1e293b)'} />
                     <circle cx="516" cy="78" r="9" fill="rgba(239,68,68,0.25)" stroke="#ef4444" strokeWidth="1" />
-                    <text x="499" y="102" textAnchor="middle" fill="#7dd3fc" fontSize="8" fontFamily="JetBrains Mono">BUZZER G27</text>
+                    <text x="499" y="102" textAnchor="middle" fill="var(--theme-accent-ink, #7dd3fc)" fontSize="8" fontFamily="JetBrains Mono">BUZZER G27</text>
                     <text
                       x="499"
                       y="122"
                       textAnchor="middle"
-                      fill={activeStepIdx === 3 ? '#34d399' : '#94a3b8'}
+                      fill={activeStepIdx === 3 ? 'var(--theme-accent-2, #34d399)' : 'var(--theme-svg-muted, #94a3b8)'}
                       fontSize="8.5"
                       fontFamily="JetBrains Mono"
                     >
@@ -1125,8 +1125,8 @@ export default function CustomerShowcase({
                 animationDelay: `${i * 0.9}s`,
                 background:
                   telemetry.activeRatio >= 0.6
-                    ? 'linear-gradient(to bottom, transparent, rgba(52, 211, 153, 0.22), transparent)'
-                    : 'linear-gradient(to bottom, transparent, rgba(251, 191, 36, 0.2), transparent)',
+                    ? 'linear-gradient(to bottom, transparent, color-mix(in srgb, var(--theme-accent-2, #34d399) 24%, transparent), transparent)'
+                    : 'linear-gradient(to bottom, transparent, rgba(251, 191, 36, 0.22), transparent)',
               }}
               className="spine-light-bar absolute top-12 h-64 w-px"
             />

@@ -468,5 +468,8 @@ describe('themes (2 modes x 12 color themes)', () => {
     expect(getThemesForMode(THEME_MODES.LIGHT)).toHaveLength(12);
     expect(getThemeById(THEME_MODES.LIGHT, 'mint-breeze').name).toBe('Mint Breeze');
     expect(getThemeById(THEME_MODES.DARK, 'nonexistent').id).toBe(DARK_THEMES[0].id);
+    expect(getThemeById(THEME_MODES.DARK, 'cyber-cyan').onAccent).toBe('#031015');
+    expect(getThemeById(THEME_MODES.DARK, 'violet-nebula').onAccent).toBe('#ffffff');
+    expect(getThemeById(THEME_MODES.LIGHT, 'daylight-sky').onAccent).toBe('#ffffff');
   });
 });

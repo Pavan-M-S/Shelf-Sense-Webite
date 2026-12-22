@@ -331,11 +331,30 @@ export const DEFAULT_THEME_BY_MODE = {
   [THEME_MODES.LIGHT]: LIGHT_THEMES[0].id,
 };
 
+function hexLuminance(hex) {
+  const clean = String(hex || '').replace('#', '');
+  if (clean.length !== 6) return 0.5;
+  const r = parseInt(clean.slice(0, 2), 16) / 255;
+  const g = parseInt(clean.slice(2, 4), 16) / 255;
+  const b = parseInt(clean.slice(4, 6), 16) / 255;
+  const lin = (c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+
+function resolveOnAccentColor(theme) {
+  const avgLum = (hexLuminance(theme.accent) + hexLuminance(theme.accent2)) / 2;
+  return avgLum >= 0.36 ? '#031015' : '#ffffff';
+}
+
 export function getThemesForMode(mode) {
   return mode === THEME_MODES.LIGHT ? LIGHT_THEMES : DARK_THEMES;
 }
 
 export function getThemeById(mode, themeId) {
   const list = getThemesForMode(mode);
-  return list.find((t) => t.id === themeId) || list[0];
+  const found = list.find((t) => t.id === themeId) || list[0];
+  return {
+    ...found,
+    onAccent: found.onAccent || resolveOnAccentColor(found),
+  };
 }
