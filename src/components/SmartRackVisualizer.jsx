@@ -209,7 +209,7 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false, 
                         className={`relative px-3.5 sm:px-4 pt-5 pb-3 transition-all duration-300 ${
                           isZoneLit
                             ? 'shelf-bay-lit'
-                            : 'bg-gradient-to-b from-white/[0.03] to-black/25'
+                            : 'shelf-bay-idle bg-gradient-to-b from-white/[0.03] to-black/25'
                         }`}
                       >
                         {/* WS2812B LED Strip Bar along top inner shelf lip */}

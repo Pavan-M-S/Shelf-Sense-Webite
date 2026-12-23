@@ -16,6 +16,7 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
+import LiquidGlassSvgDefs from './LiquidGlassSvgDefs.jsx';
 
 const PUBLIC_SECTIONS = [
   {
@@ -61,6 +62,7 @@ export default function Navbar({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [openMenuId, setOpenMenuId] = useState(null);
   const closeMenuTimerRef = useRef(null);
+  const navRef = useRef(null);
   const [isOnline, setIsOnline] = useState(() =>
     typeof navigator !== 'undefined' && typeof navigator.onLine === 'boolean'
       ? navigator.onLine
@@ -173,9 +175,18 @@ export default function Navbar({
 
   return (
     <header className="fixed top-0 inset-x-0 z-40 px-3 sm:px-5 pt-3 pointer-events-none">
+      <LiquidGlassSvgDefs
+        id="lg-snell-nav"
+        targetRef={navRef}
+        radius={16}
+        bezel={14}
+        thickness={16}
+        ior={1.5}
+      />
       <nav
+        ref={navRef}
         aria-label="Primary Navigation"
-        className="pointer-events-auto liquid-glass-strong mx-auto max-w-7xl w-full rounded-2xl px-3 sm:px-4 py-2 flex items-center justify-between gap-2"
+        className="pointer-events-auto liquid-glass-strong liquid-glass-nav mx-auto max-w-7xl w-full rounded-2xl px-3 sm:px-4 py-2 flex items-center justify-between gap-2"
       >
         {/* Left: Epic Crafterzz brand mark */}
         <a

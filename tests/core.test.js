@@ -36,9 +36,10 @@ import {
 } from '../src/core/themes.js';
 import {
   computeLightOptics,
-  createHorizontalBevelMapUri,
-  createVerticalBevelMapUri,
+  computeSnellDisplacementField,
+  convexSquircleHeight,
   detectRefractionEngine,
+  roundedRectSdf,
 } from '../src/core/liquidGlass.js';
 
 describe('authGuard (pure passcode & session engine)', () => {
@@ -480,24 +481,44 @@ describe('themes (2 modes x 12 color themes)', () => {
   });
 });
 
-describe('liquidGlass (optical ray-bending & SVG bevel maps)', () => {
-  it('computes bounded light angle and caustic spot coordinates from pointer and scroll', () => {
+describe('liquidGlass (Snell SDF refraction & engine detection)', () => {
+  it('computes bounded highlight coordinates from pointer and scroll', () => {
     const start = computeLightOptics({ pointerX: 0, pointerY: 0, scrollProgress: 0 });
     const shifted = computeLightOptics({ pointerX: 1, pointerY: 1, scrollProgress: 1 });
-    expect(start.lightAngleDeg).toBeGreaterThanOrEqual(0);
-    expect(start.lightAngleDeg).toBeLessThan(360);
     expect(shifted.spotXPercent).toBeGreaterThan(start.spotXPercent);
     expect(shifted.spotYPercent).toBeGreaterThan(start.spotYPercent);
     expect(shifted.causticShiftPx).toBeGreaterThan(start.causticShiftPx);
   });
 
-  it('builds valid RGB channel displacement bevel map URIs with neutral centers', () => {
-    const xUri = decodeURIComponent(createHorizontalBevelMapUri({ bezelPercent: 12 }));
-    const yUri = decodeURIComponent(createVerticalBevelMapUri({ bezelPercent: 16 }));
-    expect(xUri).toContain('rgb(128,0,0)');
-    expect(xUri).toContain('rgb(248,0,0)');
-    expect(yUri).toContain('rgb(0,128,0)');
-    expect(yUri).toContain('rgb(0,248,0)');
+  it('produces an exact SDF squircle Snell displacement field with neutral center (128,128)', () => {
+    expect(roundedRectSdf(0, 0, 50, 25, 10)).toBeLessThan(0);
+    expect(roundedRectSdf(60, 0, 50, 25, 10)).toBeGreaterThan(0);
+    expect(convexSquircleHeight(0)).toBe(0);
+    expect(convexSquircleHeight(1)).toBe(1);
+
+    const field = computeSnellDisplacementField({
+      width: 80,
+      height: 40,
+      radius: 10,
+      bezel: 10,
+      thickness: 14,
+      ior: 1.5,
+    });
+    expect(field.data.length).toBe(80 * 40 * 4);
+    expect(field.scale).toBeGreaterThan(0);
+    expect(field.scale).toBeLessThanOrEqual(22);
+
+    // Center pixel must remain strictly neutral (zero distortion)
+    const center = (20 * 80 + 40) * 4;
+    expect(field.data[center]).toBe(128);
+    expect(field.data[center + 1]).toBe(128);
+    expect(field.data[center + 3]).toBe(255);
+
+    // Left bezel pixel must displace inward (R > 128) and right bezel outward (R < 128)
+    const leftEdge = (20 * 80 + 2) * 4;
+    const rightEdge = (20 * 80 + 77) * 4;
+    expect(field.data[leftEdge]).toBeGreaterThan(128);
+    expect(field.data[rightEdge]).toBeLessThan(128);
   });
 
   it('selects gecko-optical on Firefox so backdrop-filter blur never drops', () => {

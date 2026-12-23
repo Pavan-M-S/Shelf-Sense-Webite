@@ -1,12 +1,14 @@
 /**
- * Platform-agnostic optical math and SVG displacement-map generators
- * for Apple-style Liquid Glass ray-bending refraction & chromatic caustics.
+ * Platform-agnostic optical math for Apple-style Liquid Glass.
+ * Computes signed-distance-field (SDF) rounded-rectangle convex surface normals
+ * and applies Snell's Law refraction to produce an accurate displacement field
+ * (R = X offset, G = Y offset, centered at 128) for single-pass SVG feDisplacementMap.
  */
 
 export const GLASS_OPTICS_DEFAULTS = Object.freeze({
-  lightAngleDeg: 215,
-  spotXPercent: 22,
-  spotYPercent: 14,
+  lightAngleDeg: 135,
+  spotXPercent: 25,
+  spotYPercent: 0,
   causticShiftPx: 0,
 });
 
@@ -15,8 +17,29 @@ function clamp(value, min, max) {
 }
 
 /**
- * Computes light-ray angle, specular focal coordinates, and scroll shift
- * from normalized pointer coordinates [0..1] and page scroll progress [0..1].
+ * Signed distance to a rounded rectangle centered at the origin.
+ * Returns <= 0 inside the shape and > 0 outside.
+ */
+export function roundedRectSdf(px, py, halfW, halfH, radius) {
+  const r = Math.min(Math.max(radius, 0), halfW, halfH);
+  const qx = Math.abs(px) - (halfW - r);
+  const qy = Math.abs(py) - (halfH - r);
+  const outside = Math.hypot(Math.max(qx, 0), Math.max(qy, 0));
+  const inside = Math.min(Math.max(qx, qy), 0);
+  return outside + inside - r;
+}
+
+/**
+ * Apple squircle convex bezel profile: smooth continuous slope from edge (t=0) to flat core (t=1).
+ * h(t) = (1 - (1 - t)^4)^(1/4)
+ */
+export function convexSquircleHeight(t) {
+  const x = clamp(t, 0, 1);
+  return Math.pow(1 - Math.pow(1 - x, 4), 0.25);
+}
+
+/**
+ * Computes light-highlight coordinates from normalized pointer [0..1] and scroll [0..1].
  */
 export function computeLightOptics({
   pointerX = 0.25,
@@ -27,94 +50,132 @@ export function computeLightOptics({
   const py = clamp(Number.isFinite(pointerY) ? pointerY : 0.18, 0, 1);
   const sp = clamp(Number.isFinite(scrollProgress) ? scrollProgress : 0, 0, 1);
 
-  const dx = px - 0.5;
-  const dy = py - 0.5;
-  const pointerAngle = (Math.atan2(dy, dx) * 180) / Math.PI;
-  const scrollSweep = sp * 42;
-  const rawAngle = (215 + pointerAngle * 0.22 + scrollSweep + 360) % 360;
-
   return {
-    lightAngleDeg: Number(rawAngle.toFixed(1)),
-    spotXPercent: Number((14 + px * 72).toFixed(1)),
-    spotYPercent: Number((10 + py * 68).toFixed(1)),
-    causticShiftPx: Number(((sp - 0.5) * 14).toFixed(1)),
+    lightAngleDeg: Number((125 + (px - 0.5) * 32 + sp * 18).toFixed(1)),
+    spotXPercent: Number((12 + px * 76).toFixed(1)),
+    spotYPercent: Number((6 + py * 50).toFixed(1)),
+    causticShiftPx: Number(((sp - 0.5) * 8).toFixed(1)),
   };
 }
 
 /**
- * Encodes an SVG string cleanly into a UTF-8 data URI for <feImage>.
+ * Generates an RGBA Uint8ClampedArray displacement map matching exact element dimensions.
+ * - Center flat region is exactly rgb(128, 128, 128) (zero distortion).
+ * - Curved outer bezel bends rays inward according to Snell's Law (IOR air=1.0 -> glass=ior).
+ * Returns `{ data, maxShift }` where `maxShift` is the pixel scale to pass to feDisplacementMap.
  */
-function encodeSvgDataUri(svgMarkup) {
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
-    svgMarkup.replace(/\s+/g, ' ').trim()
-  )}`;
+export function computeSnellDisplacementField({
+  width,
+  height,
+  radius = 16,
+  bezel = 14,
+  thickness = 18,
+  ior = 1.5,
+} = {}) {
+  const w = Math.max(Math.round(width), 1);
+  const h = Math.max(Math.round(height), 1);
+  const safeBezel = Math.max(bezel, 1);
+  const halfW = w / 2;
+  const halfH = h / 2;
+  const safeRadius = Math.min(Math.max(radius, 0), halfW, halfH);
+
+  const rawX = new Float32Array(w * h);
+  const rawY = new Float32Array(w * h);
+  let maxMag = 0;
+
+  // Precompute 1D Snell refraction shift along the bezel normal using central derivative
+  const samples = 64;
+  const shiftLut = new Float32Array(samples + 1);
+  for (let i = 0; i <= samples; i++) {
+    const t = i / samples; // 0 = outer edge, 1 = inner flat plateau
+    if (t >= 1) {
+      shiftLut[i] = 0;
+      continue;
+    }
+    const eps = 0.005;
+    const h0 = convexSquircleHeight(Math.max(0, t - eps));
+    const h1 = convexSquircleHeight(Math.min(1, t + eps));
+    const slope = (h1 - h0) / (2 * eps); // dh/dt (>= 0)
+    const thetaI = Math.atan(slope * (thickness / safeBezel));
+    const sinThetaR = Math.sin(thetaI) / Math.max(ior, 1.01);
+    const thetaR = Math.asin(clamp(sinThetaR, -1, 1));
+    // Positive shift samples slightly inward toward center (convex magnification)
+    const disp = thickness * (Math.tan(thetaI) - Math.tan(thetaR));
+    shiftLut[i] = disp;
+    if (Math.abs(disp) > maxMag) maxMag = Math.abs(disp);
+  }
+
+  // Clamp scale so subtle optical refraction never scrambles text behind the bar
+  const effectiveMax = maxMag > 0.001 ? maxMag : 1;
+
+  for (let y = 0; y < h; y++) {
+    const py = y + 0.5 - halfH;
+    for (let x = 0; x < w; x++) {
+      const px = x + 0.5 - halfW;
+      const d = roundedRectSdf(px, py, halfW, halfH, safeRadius);
+      const idx = y * w + x;
+      const distInside = -d;
+
+      if (distInside <= 0 || distInside >= safeBezel) {
+        rawX[idx] = 0;
+        rawY[idx] = 0;
+        continue;
+      }
+
+      // Compute outward SDF gradient (surface normal) via tiny finite difference
+      const e = 0.5;
+      const gx =
+        roundedRectSdf(px + e, py, halfW, halfH, safeRadius) -
+        roundedRectSdf(px - e, py, halfW, halfH, safeRadius);
+      const gy =
+        roundedRectSdf(px, py + e, halfW, halfH, safeRadius) -
+        roundedRectSdf(px, py - e, halfW, halfH, safeRadius);
+      const glen = Math.hypot(gx, gy) || 1;
+      const nx = gx / glen;
+      const ny = gy / glen;
+
+      const t = distInside / safeBezel;
+      const lutIdx = clamp(Math.round(t * samples), 0, samples);
+      const shift = shiftLut[lutIdx];
+
+      // Pull samples slightly inward (-normal direction = toward center)
+      rawX[idx] = (-nx * shift) / effectiveMax;
+      rawY[idx] = (-ny * shift) / effectiveMax;
+    }
+  }
+
+  const data = new Uint8ClampedArray(w * h * 4);
+  for (let i = 0; i < w * h; i++) {
+    const o = i * 4;
+    data[o] = clamp(Math.round(128 + rawX[i] * 127), 0, 255);
+    data[o + 1] = clamp(Math.round(128 + rawY[i] * 127), 0, 255);
+    data[o + 2] = 128;
+    data[o + 3] = 255;
+  }
+
+  // Keep subtle displacement scale capped at a tasteful Apple-like bend
+  const scale = Number(Math.min(Math.max(effectiveMax * 1.15, 0), 22).toFixed(2));
+  return { width: w, height: h, data, scale };
 }
 
 /**
- * Generates an X-axis bevel displacement map SVG data URI (Red channel only, G=0, B=0).
- * Neutral X (zero displacement) is rgb(128, 0, 0) in sRGB space.
- * Smooth curved bevel near the left/right boundaries bends light rays inward along edges.
+ * Detects whether SVG url(#...) inside CSS backdrop-filter renders reliably.
+ * Firefox accepts url(#...) in CSS.supports() but drops the entire backdrop-filter pass.
  */
-export function createHorizontalBevelMapUri({ bezelPercent = 12 } = {}) {
-  const b = clamp(Number(bezelPercent) || 12, 4, 30);
-  const rightStart = 100 - b;
-  const svg = `
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none">
-      <defs>
-        <linearGradient id="gx" x1="0%" y1="0%" x2="100%" y2="0%">
-          <stop offset="0%" stop-color="rgb(248,0,0)"/>
-          <stop offset="${(b * 0.45).toFixed(2)}%" stop-color="rgb(184,0,0)"/>
-          <stop offset="${b.toFixed(2)}%" stop-color="rgb(128,0,0)"/>
-          <stop offset="${rightStart.toFixed(2)}%" stop-color="rgb(128,0,0)"/>
-          <stop offset="${(rightStart + b * 0.55).toFixed(2)}%" stop-color="rgb(72,0,0)"/>
-          <stop offset="100%" stop-color="rgb(8,0,0)"/>
-        </linearGradient>
-      </defs>
-      <rect width="100" height="100" fill="url(#gx)"/>
-    </svg>
-  `;
-  return encodeSvgDataUri(svg);
-}
-
-/**
- * Generates a Y-axis bevel displacement map SVG data URI (Green channel only, R=0, B=0).
- * Neutral Y (zero displacement) is rgb(0, 128, 0) in sRGB space.
- * Smooth curved bevel near the top/bottom boundaries refracts light at glass lip curvature.
- */
-export function createVerticalBevelMapUri({ bezelPercent = 16 } = {}) {
-  const b = clamp(Number(bezelPercent) || 16, 4, 35);
-  const bottomStart = 100 - b;
-  const svg = `
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none">
-      <defs>
-        <linearGradient id="gy" x1="0%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" stop-color="rgb(0,248,0)"/>
-          <stop offset="${(b * 0.45).toFixed(2)}%" stop-color="rgb(0,184,0)"/>
-          <stop offset="${b.toFixed(2)}%" stop-color="rgb(0,128,0)"/>
-          <stop offset="${bottomStart.toFixed(2)}%" stop-color="rgb(0,128,0)"/>
-          <stop offset="${(bottomStart + b * 0.55).toFixed(2)}%" stop-color="rgb(0,72,0)"/>
-          <stop offset="100%" stop-color="rgb(0,8,0)"/>
-        </linearGradient>
-      </defs>
-      <rect width="100" height="100" fill="url(#gy)"/>
-    </svg>
-  `;
-  return encodeSvgDataUri(svg);
-}
-
-/**
- * Detects whether the current browser reliably renders SVG url(#...) inside CSS backdrop-filter.
- * Note: Firefox parses backdrop-filter: url(#...) as valid via CSS.supports(), but silently drops
- * the entire backdrop-filter pass when url(#...) is present, so we gate SVG backdrop-filter
- * cleanly to Blink/Chromium engines while rendering full optical bevel refraction in all browsers.
- */
-export function detectRefractionEngine(nav = typeof navigator !== 'undefined' ? navigator : null) {
+export function detectRefractionEngine(
+  nav = typeof navigator !== 'undefined' ? navigator : null
+) {
   const ua = (nav?.userAgent || '').toLowerCase();
   if (!ua) return 'optical';
   if (ua.includes('firefox') || ua.includes('gecko/')) {
     return 'gecko-optical';
   }
-  if (ua.includes('chrome/') || ua.includes('chromium/') || ua.includes('edg/') || ua.includes('brave')) {
+  if (
+    ua.includes('chrome/') ||
+    ua.includes('chromium/') ||
+    ua.includes('edg/') ||
+    ua.includes('brave')
+  ) {
     return 'blink';
   }
   if (ua.includes('safari/')) {

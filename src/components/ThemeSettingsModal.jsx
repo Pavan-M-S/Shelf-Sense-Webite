@@ -83,14 +83,20 @@ export default function ThemeSettingsModal({
           <span className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
             Base Mode (2 Modes)
           </span>
-          <div className="grid grid-cols-2 gap-2.5 p-1 rounded-2xl bg-black/35 border border-white/10">
+          <div
+            className={`grid grid-cols-2 gap-2 p-1 rounded-2xl border ${
+              isLight
+                ? 'bg-slate-900/[0.06] border-slate-900/[0.08]'
+                : 'bg-black/35 border-white/10'
+            }`}
+          >
             <button
               type="button"
               onClick={() => onChangeMode(THEME_MODES.DARK)}
               className={`inline-flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs sm:text-sm font-semibold ${
                 !isLight
                   ? 'bg-gradient-to-r from-[#00f0ff]/25 to-[#34d399]/20 border border-cyan-300/50 text-white shadow-cyan-pulse'
-                  : 'text-slate-700 hover:text-slate-950 hover:bg-slate-900/5'
+                  : 'text-slate-600 hover:text-slate-950 hover:bg-white/45'
               }`}
             >
               <Moon className="h-4 w-4 text-cyan-300" />
@@ -102,11 +108,11 @@ export default function ThemeSettingsModal({
               onClick={() => onChangeMode(THEME_MODES.LIGHT)}
               className={`inline-flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs sm:text-sm font-semibold ${
                 isLight
-                  ? 'bg-gradient-to-r from-[#00f0ff]/25 to-[#34d399]/20 border border-cyan-300/50 text-slate-950 shadow-cyan-pulse'
+                  ? 'bg-white/90 border border-white text-slate-950 shadow-sm'
                   : 'text-slate-300 hover:text-white hover:bg-white/5'
               }`}
             >
-              <Sun className="h-4 w-4 text-amber-300" />
+              <Sun className={`h-4 w-4 ${isLight ? 'text-amber-500' : 'text-amber-300'}`} />
               <span>Light ({LIGHT_THEMES.length})</span>
             </button>
           </div>
@@ -133,7 +139,11 @@ export default function ThemeSettingsModal({
                   onClick={() => onSelectTheme(t.id)}
                   className={`group text-left rounded-2xl border p-3 transition-all ${
                     selected
-                      ? 'border-cyan-300 bg-cyan-400/15 shadow-cyan-pulse'
+                      ? isLight
+                        ? 'border-cyan-400/70 bg-white/85 shadow-sm ring-1 ring-cyan-400/30'
+                        : 'border-cyan-300 bg-cyan-400/15 shadow-cyan-pulse'
+                      : isLight
+                      ? 'border-slate-900/[0.08] bg-white/55 hover:bg-white/85 hover:border-slate-900/15 shadow-sm'
                       : 'border-white/12 bg-white/[0.04] hover:bg-white/[0.08] hover:border-white/25'
                   }`}
                 >
