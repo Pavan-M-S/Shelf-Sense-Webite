@@ -124,7 +124,26 @@ export function getFirebaseServices(overrideFirebaseConfig = null) {
     error: null,
   };
 
-  if (typeof window !== 'undefined' && config.measurementId) {
+  const host = typeof window !== 'undefined' ? window.location?.hostname || '' : '';
+  const isLocalHost =
+    host === 'localhost' ||
+    host === '127.0.0.1' ||
+    host === '::1' ||
+    host === '[::1]' ||
+    host.endsWith('.local');
+
+  let allowLocalAnalytics = false;
+  try {
+    allowLocalAnalytics = import.meta.env.VITE_ENABLE_ANALYTICS === 'true';
+  } catch {
+    allowLocalAnalytics = false;
+  }
+
+  if (
+    typeof window !== 'undefined' &&
+    config.measurementId &&
+    (!isLocalHost || allowLocalAnalytics)
+  ) {
     isAnalyticsSupported()
       .then((supported) => {
         if (supported) {
