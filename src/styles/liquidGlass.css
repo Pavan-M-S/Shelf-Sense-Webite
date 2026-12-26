@@ -397,6 +397,59 @@ html[data-refract-engine="blink"] .liquid-glass-nav {
   box-shadow: 0 0 14px var(--theme-accent, #00f0ff);
 }
 
+.shelf-bay-wrong-alert {
+  background: linear-gradient(
+    180deg,
+    rgba(244, 63, 94, 0.16),
+    rgba(244, 63, 94, 0.04)
+  );
+}
+
+.shelf-led-target-green {
+  background-color: #22c55e;
+  box-shadow: 0 0 10px rgba(34, 197, 94, 0.9);
+}
+
+@keyframes shelfLedBreathe {
+  0%, 100% {
+    background-color: rgba(255, 255, 255, calc(var(--led-white-alpha, 0.35) * 0.42));
+  }
+  50% {
+    background-color: rgba(255, 255, 255, var(--led-white-alpha, 0.35));
+    box-shadow: 0 0 6px rgba(255, 255, 255, calc(var(--led-white-alpha, 0.35) * 0.7));
+  }
+}
+
+.shelf-led-breathe {
+  animation: shelfLedBreathe 2.6s ease-in-out infinite;
+  background-color: rgba(255, 255, 255, var(--led-white-alpha, 0.35));
+}
+
+@keyframes shelfLedWrongBlink {
+  0%, 49% {
+    background-color: #ef4444;
+    box-shadow: 0 0 8px rgba(239, 68, 68, 0.9);
+  }
+  50%, 100% {
+    background-color: rgba(127, 29, 29, 0.35);
+    box-shadow: none;
+  }
+}
+
+.shelf-led-wrong-blink {
+  animation: shelfLedWrongBlink 0.75s steps(1, end) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shelf-led-breathe,
+  .shelf-led-wrong-blink {
+    animation: none !important;
+  }
+  .shelf-led-wrong-blink {
+    background-color: #ef4444;
+  }
+}
+
 .shelf-cabinet {
   background-color: color-mix(in srgb, var(--zone-bg, #050d14) 85%, #000000);
   border-color: var(--glass-accent-border, rgba(255, 255, 255, 0.2));
@@ -687,7 +740,12 @@ html[data-theme-mode="light"] .text-amber-200,
 html[data-theme-mode="light"] .text-amber-300 {
   color: #b45309 !important;
 }
+html[data-theme-mode="light"] .text-rose-100,
+html[data-theme-mode="light"] .text-rose-100\/80,
+html[data-theme-mode="light"] .text-rose-100\/85,
+html[data-theme-mode="light"] .text-rose-100\/90,
 html[data-theme-mode="light"] .text-rose-200,
+html[data-theme-mode="light"] .text-rose-200\/90,
 html[data-theme-mode="light"] .text-rose-300 {
   color: #be123c !important;
 }
@@ -762,7 +820,11 @@ html[data-theme-mode="light"] .bg-\[\#04090e\] .text-amber-300 {
 html[data-theme-mode="light"] .bg-\[\#04090e\] .text-emerald-300 {
   color: #6ee7b7 !important;
 }
-html[data-theme-mode="light"] .bg-rose-500\/80.text-white {
+html[data-theme-mode="light"] .bg-rose-500\/80.text-white,
+html[data-theme-mode="light"] .bg-rose-500\/80 .text-white {
   color: #ffffff !important;
+}
+html[data-theme-mode="light"] .shelf-led-breathe {
+  background-color: rgba(14, 116, 144, var(--led-white-alpha, 0.35));
 }
 

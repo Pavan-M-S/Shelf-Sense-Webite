@@ -226,6 +226,19 @@ describe('UI Components & Pages SSR Smoke Checks', () => {
     expect(techHtml).toContain('Not Returned');
     expect(techHtml).toContain('Alerts &amp; Errors');
     expect(techHtml).toContain('Slot1');
+    // Updated 15s sync cadence, countdown, 15-LED rack layout, CLI commands, and SW1-SW16 copy
+    expect(techHtml).toContain('15s');
+    expect(techHtml).toContain('30s');
+    expect(techHtml).toContain('13, 10, 8, 5, 4, 3, 2, 1s');
+    expect(techHtml).toContain('[1 margin] [3 Slot1] [2 gap] [3 Slot2] [2 gap] [3 Slot3] [1 margin]');
+    expect(techHtml).toContain('nvs update');
+    expect(techHtml).toContain('time now');
+    expect(techHtml).toContain('BOOK_WRONG_SHELF');
+    expect(techHtml).toContain('SW1–SW16');
+    expect(aboutHtml).toContain('13, 10, 8, 5, 4, 3, 2, 1s');
+    expect(aboutHtml).toContain('nvs update');
+    expect(aboutHtml).toContain('BOOK_WRONG_SHELF');
+    expect(aboutHtml).not.toContain('20s idle');
 
     // Strictly zero admin write controls in either public section
     for (const html of [aboutHtml, techHtml]) {
@@ -293,6 +306,7 @@ describe('UI Components & Pages SSR Smoke Checks', () => {
     expect(adminHtml).toContain('Slot (1–3)');
     expect(adminHtml).toContain('commands-log');
     expect(adminHtml).toContain('53129DCD530001');
+    expect(adminHtml).toContain('0 wrong-shelf alerts');
   });
 
   it('renders Navbar, HeroBookGraphic, SmartRackVisualizer, PasscodeModal & Command RawDocDrawer cleanly', () => {
@@ -325,6 +339,9 @@ describe('UI Components & Pages SSR Smoke Checks', () => {
     expect(rackHtml).toContain('>Shelf 1<');
     expect(rackHtml).toContain('>Shelf 2<');
     expect(rackHtml).toContain('Slot1');
+    expect(rackHtml).toContain('Simulate Wrong-Shelf Alert');
+    expect(rackHtml).toContain('data-led-index="0"');
+    expect(rackHtml).toContain('data-led-index="14"');
     expect(rackHtml.indexOf('>Shelf 2<')).toBeLessThan(rackHtml.indexOf('>Shelf 1<'));
 
     const modalHtml = renderToStaticMarkup(
@@ -446,5 +463,116 @@ describe('UI Components & Pages SSR Smoke Checks', () => {
     );
     expect(switchDrawerHtml).toContain('SW1');
     expect(switchDrawerHtml).toContain('SERIES_AND_C_NO');
+  });
+
+  it('renders BOOK_WRONG_SHELF / WRONG_SHELF_PLACED rose alert badges, live banners & missing pin fallback', () => {
+    const wrongShelfRow = {
+      id: '2026-12-27_014500',
+      _collectionPath: 'library_logs/records/unsuccessful',
+      category: 'unsuccessful',
+      eventType: 'BOOK_WRONG_SHELF',
+      action: 'Book Placed In Wrong Slot',
+      bookTitle: 'Physics Fundamentals',
+      bookUID: '53129DCD530001',
+      bookScanStatus: 'SUCCESS',
+      studentName: 'M.A. Pavan',
+      studentUID: '8DC0FA6B',
+      studentScanStatus: 'SUCCESS',
+      shelf: 2,
+      rack: 1,
+      returnStatus: 'WRONG_SHELF_PLACED',
+      switchInfo: 'SW#3 (GPIO14 S1R1#1) -> WRONG SLOT',
+      timestamp: '2026-12-27 01:45:00',
+      statusNote: 'Alarm sounding until corrected',
+    };
+
+    const tableHtml = renderToStaticMarkup(
+      <DataTable
+        collectionName={COLLECTION_NAMES.LIBRARY_LOGS_UNSUCCESSFUL}
+        columns={COLLECTION_COLUMNS[COLLECTION_NAMES.LIBRARY_LOGS_UNSUCCESSFUL]}
+        rows={[wrongShelfRow]}
+        readOnly
+      />
+    );
+    expect(tableHtml).toContain('BOOK_WRONG_SHELF');
+    expect(tableHtml).toContain('WRONG_SHELF_PLACED');
+    expect(tableHtml).toMatch(/bg-rose-500\/15[^>]*>BOOK_WRONG_SHELF</);
+    expect(tableHtml).toMatch(/bg-rose-500\/15[^>]*>WRONG_SHELF_PLACED</);
+
+    // Missing switch pin renders as '—' cleanly (never GPIO 13)
+    const missingPinTable = renderToStaticMarkup(
+      <DataTable
+        collectionName={COLLECTION_NAMES.SWITCHES_CONNECTION}
+        columns={COLLECTION_COLUMNS[COLLECTION_NAMES.SWITCHES_CONNECTION]}
+        rows={[
+          {
+            id: 'SW4',
+            switchId: 4,
+            pin: null,
+            pullup: 'INPUT_PULLUP',
+            shelf: 1,
+            rack: 2,
+            slot: 1,
+            bookUID: '',
+            wiring: 'SERIES_AND_C_NO',
+            active: true,
+          },
+        ]}
+        readOnly
+      />
+    );
+    expect(missingPinTable).toContain('>—<');
+    expect(missingPinTable).not.toContain('>13<');
+
+    const alertTelemetry = {
+      ...MOCK_TELEMETRY,
+      wrongShelfCount: 3,
+      latestWrongShelfAlert: wrongShelfRow,
+      sortedLogs: [wrongShelfRow, ...MOCK_LOGS],
+    };
+
+    const showcaseAlertHtml = renderToStaticMarkup(
+      <CustomerShowcase
+        collections={{
+          ...MOCK_COLLECTIONS,
+          [COLLECTION_NAMES.LIBRARY_LOGS_UNSUCCESSFUL]: {
+            data: [wrongShelfRow, ...MOCK_LOGS_UNSUCCESSFUL],
+            loading: false,
+            error: null,
+          },
+        }}
+        telemetry={alertTelemetry}
+        registerSection={() => () => {}}
+        customerSection="tech"
+        onSelectCustomerSection={() => {}}
+      />
+    );
+    expect(showcaseAlertHtml).toContain('WRONG-SHELF ALARM ACTIVE');
+    expect(showcaseAlertHtml).toContain('Physics Fundamentals');
+    expect(showcaseAlertHtml).toContain('Shelf 2');
+    expect(showcaseAlertHtml).toContain('Rack 1');
+    expect(showcaseAlertHtml).toContain('Wrong Spot!');
+
+    const adminAlertHtml = renderToStaticMarkup(
+      <DeveloperAdminPanel
+        collections={MOCK_COLLECTIONS}
+        telemetry={alertTelemetry}
+        adminAuth={{
+          configured: true,
+          isUnlocked: true,
+          mutationBusy: false,
+          expiresAt: Date.now() + 3600_000,
+          lockAdmin: () => {},
+        }}
+        actions={{}}
+        onSwitchToCustomer={() => {}}
+        globalThemeDefault={{ mode: 'dark', themeId: 'cyber-cyan' }}
+        onPublishGlobalTheme={async () => ({})}
+      />
+    );
+    expect(adminAlertHtml).toContain('LIVE WRONG-SHELF ALERT');
+    expect(adminAlertHtml).toContain('Physics Fundamentals');
+    expect(adminAlertHtml).toContain('3 total in unsuccessful');
+    expect(adminAlertHtml).toContain('3 wrong-shelf alerts');
   });
 });

@@ -26,13 +26,18 @@ import {
   COLLECTION_META,
   COLLECTION_NAMES,
   DEFAULT_SWITCH_GPIOS_30PIN,
+  DEFAULT_SWITCH_GPIOS_38PIN,
   LIBRARY_EVENT_TYPES,
+  MAX_LIMIT_SWITCHES,
+  NVS_MAX_UID_LENGTH,
   RETURN_STATUS_TYPES,
   SWITCH_CLI_COMMANDS,
   SWITCH_PULLUP_MODES,
   SWITCH_WIRING_DEFAULT,
   getSwitchPinConstraints,
   isLibraryLogCollection,
+  validateNoDuplicateSwitchBookUid,
+  validateNoDuplicateSwitchPin,
 } from '../core/schemas.js';
 import {
   DARK_THEMES,
@@ -88,6 +93,7 @@ export default function DeveloperAdminPanel({
   const [activeTab, setActiveTab] = useState(COLLECTION_NAMES.BOOKS);
   const [inspectedDoc, setInspectedDoc] = useState(null);
   const [toast, setToast] = useState(null);
+  const [dismissedAlertId, setDismissedAlertId] = useState(null);
   const [themePanelOpen, setThemePanelOpen] = useState(false);
   const [draftMode, setDraftMode] = useState(
     () => globalThemeDefault?.mode || THEME_MODES.DARK
@@ -128,11 +134,11 @@ export default function DeveloperAdminPanel({
 
   // Add Switch Form State (`switches_connection`)
   const [switchFormOpen, setSwitchFormOpen] = useState(false);
-  const [boardProfile, setBoardProfile] = useState('30pin');
+  const [boardProfile, setBoardProfile] = useState('38pin');
   const [switchForm, setSwitchForm] = useState({
     docId: 'SW1',
     switchId: '1',
-    pin: '13',
+    pin: '32',
     pullup: 'INPUT_PULLUP',
     shelf: '1',
     rack: '1',
@@ -170,6 +176,58 @@ export default function DeveloperAdminPanel({
   const activeCollection = collections[activeTab];
   const rows = activeCollection?.data || [];
   const columns = COLLECTION_COLUMNS[activeTab] || [];
+  const allSwitches = collections[COLLECTION_NAMES.SWITCHES_CONNECTION]?.data || [];
+
+  const activeWrongShelfAlert = telemetry?.latestWrongShelfAlert || null;
+  const wrongShelfCount = telemetry?.wrongShelfCount ?? 0;
+  const showWrongShelfBanner = Boolean(
+    activeWrongShelfAlert && activeWrongShelfAlert.id !== dismissedAlertId
+  );
+
+  // Live duplicate-pin and duplicate-bookUID checks for Add Switch form
+  const addSwitchPinDup = useMemo(
+    () =>
+      validateNoDuplicateSwitchPin(
+        switchForm.pin,
+        switchForm.active,
+        allSwitches,
+        switchForm.docId
+      ),
+    [allSwitches, switchForm.active, switchForm.docId, switchForm.pin]
+  );
+
+  const addSwitchBookDup = useMemo(
+    () =>
+      validateNoDuplicateSwitchBookUid(
+        switchForm.bookUID,
+        switchForm.active,
+        allSwitches,
+        switchForm.docId
+      ),
+    [allSwitches, switchForm.active, switchForm.bookUID, switchForm.docId]
+  );
+
+  const editSwitchConflictError = useMemo(() => {
+    if (activeTab !== COLLECTION_NAMES.SWITCHES_CONNECTION || !editingRowId) return null;
+    const currentId = editingRowId.includes('::')
+      ? editingRowId.split('::').pop()
+      : editingRowId;
+    const pinDup = validateNoDuplicateSwitchPin(
+      editDraft.pin,
+      Boolean(editDraft.active),
+      allSwitches,
+      currentId
+    );
+    if (!pinDup.valid) return pinDup.error;
+    const bookDup = validateNoDuplicateSwitchBookUid(
+      editDraft.bookUID,
+      Boolean(editDraft.active),
+      allSwitches,
+      currentId
+    );
+    if (!bookDup.valid) return bookDup.error;
+    return null;
+  }, [activeTab, allSwitches, editDraft.active, editDraft.bookUID, editDraft.pin, editingRowId]);
 
   const handleTabChange = (tabId) => {
     setActiveTab(tabId);
@@ -261,7 +319,7 @@ export default function DeveloperAdminPanel({
     } else if (activeTab === COLLECTION_NAMES.SWITCHES_CONNECTION) {
       setEditDraft({
         switchId: String(row.switchId ?? 1),
-        pin: String(row.pin ?? 13),
+        pin: row.pin !== null && row.pin !== undefined ? String(row.pin) : '',
         pullup: row.pullup ?? 'INPUT_PULLUP',
         shelf: String(row.shelf ?? 1),
         rack: String(row.rack ?? 1),
@@ -460,7 +518,7 @@ export default function DeveloperAdminPanel({
                 <input
                   type="number"
                   min={1}
-                  max={boardProfile === '38pin' ? 4 : 12}
+                  max={MAX_LIMIT_SWITCHES}
                   value={editDraft.switchId ?? 1}
                   onChange={(e) => setEditDraft((d) => ({ ...d, switchId: e.target.value }))}
                   className="w-16 rounded-lg bg-black/60 border border-cyan-400/50 px-2 py-1 font-mono text-xs text-white focus:outline-none"
@@ -475,9 +533,13 @@ export default function DeveloperAdminPanel({
                   type="number"
                   min={0}
                   max={39}
-                  value={editDraft.pin ?? 13}
+                  value={editDraft.pin ?? ''}
                   onChange={(e) => {
                     const nextPin = e.target.value;
+                    if (String(nextPin).trim() === '') {
+                      setEditDraft((d) => ({ ...d, pin: nextPin }));
+                      return;
+                    }
                     const c = getSwitchPinConstraints(Number(nextPin), { boardType: boardProfile });
                     setEditDraft((d) => ({
                       ...d,
@@ -797,6 +859,63 @@ export default function DeveloperAdminPanel({
         </div>
       </section>
 
+      {/* Live Wrong-Shelf Alert Banner (dismissible per alert ID) */}
+      {showWrongShelfBanner && (
+        <section
+          role="alert"
+          aria-live="assertive"
+          className="rounded-2xl border border-rose-400/60 bg-rose-500/20 px-4 sm:px-5 py-4 text-rose-100 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-lg"
+        >
+          <div className="flex items-start gap-3">
+            <span className="mt-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-rose-500/30 border border-rose-300/50 text-rose-200 animate-pulse">
+              <AlertTriangle className="h-5 w-5" />
+            </span>
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-full bg-rose-500/35 border border-rose-300/55 px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-white">
+                  LIVE WRONG-SHELF ALERT
+                </span>
+                <span className="font-mono text-[11px] text-rose-200">
+                  BOOK_WRONG_SHELF • {wrongShelfCount} total in unsuccessful
+                </span>
+              </div>
+              <p className="text-sm font-bold text-white">
+                &ldquo;{activeWrongShelfAlert.bookTitle || activeWrongShelfAlert.bookUID || 'Scanned Book'}&rdquo; placed on wrong slot — belongs on{' '}
+                <span className="font-mono text-emerald-200">
+                  Shelf {activeWrongShelfAlert.shelf ?? '—'} • Rack {activeWrongShelfAlert.rack ?? '—'}
+                </span>
+              </p>
+              <p className="text-xs text-rose-100/90">
+                Patron: <strong className="text-white">{activeWrongShelfAlert.studentName || 'Student'}</strong>
+                {activeWrongShelfAlert.switchInfo && activeWrongShelfAlert.switchInfo !== 'None'
+                  ? ` • ${activeWrongShelfAlert.switchInfo}`
+                  : ''}
+                {activeWrongShelfAlert.timestamp ? ` • ${activeWrongShelfAlert.timestamp}` : ''}
+                {activeWrongShelfAlert.statusNote ? ` — ${activeWrongShelfAlert.statusNote}` : ''}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => handleTabChange(COLLECTION_NAMES.LIBRARY_LOGS_UNSUCCESSFUL)}
+              className="rounded-full bg-white/15 border border-white/25 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-white/25 transition-colors"
+            >
+              View Logs
+            </button>
+            <button
+              type="button"
+              onClick={() => setDismissedAlertId(activeWrongShelfAlert.id)}
+              aria-label="Dismiss wrong-shelf alert"
+              className="rounded-full bg-black/30 border border-rose-300/35 p-1.5 text-rose-200 hover:text-white hover:bg-black/50 transition-colors"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </section>
+      )}
+
       {/* Firestore Error Alert */}
       {(activeCollection?.error || telemetry.hasError) && (
         <div className="rounded-2xl border border-rose-400/45 bg-rose-500/15 px-4 py-3 text-xs sm:text-sm text-rose-200 flex items-start gap-2.5">
@@ -1012,6 +1131,11 @@ export default function DeveloperAdminPanel({
                 </span>
               </div>
               <p className="mt-1.5 text-sm sm:text-base font-bold text-white">{tab.label}</p>
+              {tab.id === COLLECTION_NAMES.LIBRARY_LOGS_UNSUCCESSFUL && (
+                <p className="mt-1 font-mono text-[10px] text-rose-300">
+                  {wrongShelfCount} wrong-shelf {wrongShelfCount === 1 ? 'alert' : 'alerts'}
+                </p>
+              )}
             </button>
           );
         })}
@@ -1070,8 +1194,8 @@ export default function DeveloperAdminPanel({
                   onChange={(e) => setBoardProfile(e.target.value)}
                   className="rounded-full bg-black/50 border border-white/15 px-3 py-2 font-mono text-[11px] text-cyan-200 focus:outline-none focus:border-cyan-400"
                 >
-                  <option value="30pin">30-pin ESP32 (SW1–12 • Strip GPIO 2)</option>
-                  <option value="38pin">38-pin ESP32 (SW1–4 • Strip GPIO 13)</option>
+                  <option value="38pin">38-pin ESP32 (SW1–16 • Strip GPIO 13)</option>
+                  <option value="30pin">30-pin ESP32 (SW1–16 • Strip GPIO 2)</option>
                 </select>
                 <button
                   type="button"
@@ -1088,7 +1212,7 @@ export default function DeveloperAdminPanel({
               <div className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.05] border border-white/15 px-3 py-1.5 font-mono text-[11px] text-emerald-300">
                 <Cpu className="h-3.5 w-3.5" />
                 <span>
-                  Switch CLI: {SWITCH_CLI_COMMANDS.join(', ')} • Click JSON for Switches state diff
+                  CLI: {SWITCH_CLI_COMMANDS.join(', ')} • Click JSON for state diff
                 </span>
               </div>
             )}
@@ -1100,26 +1224,40 @@ export default function DeveloperAdminPanel({
           <div className="rounded-2xl border border-cyan-400/25 bg-cyan-500/[0.07] p-4 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-cyan-300">
-                ESP32 Limit-Switch Wiring &amp; Pull-Up Rules ({boardProfile === '38pin' ? '38-Pin SW1–SW4' : '30-Pin SW1–SW12 • 24 Switches 2-in-Series C+NO'})
+                ESP32 Limit-Switch Wiring &amp; Pull-Up Rules ({boardProfile === '38pin' ? '38-Pin Active' : '30-Pin'} • SW1–SW16 Cap • Hardware SW1–SW4 • 2-in-Series C+NO)
               </span>
               <span className="font-mono text-[10px] text-emerald-300">
-                Auto-syncs at boot, alternate 20s idle (1st, 3rd, 5th…), &amp; Serial `uptsw`
+                15s auto-sync (odd cycles / 30s: S+B+SW; even cycles: students only)
               </span>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs text-slate-300">
               <div className="rounded-xl bg-black/35 border border-white/10 p-2.5">
-                <strong className="text-amber-200 font-mono">GPIOs 34, 35, 36, 39:</strong> Input-only pins MUST use{' '}
+                <strong className="text-amber-200 font-mono">GPIOs 34, 35, 36, 39:</strong> Input-only pins force{' '}
                 <code className="font-mono text-amber-300">pullup = &quot;INPUT&quot;</code> with an external 10kΩ pull-up to 3.3V.
               </div>
               <div className="rounded-xl bg-black/35 border border-white/10 p-2.5">
-                <strong className="text-emerald-200 font-mono">GPIO 12:</strong> Must stay{' '}
-                <code className="font-mono text-emerald-300">&quot;INPUT_PULLUP&quot;</code> (no external pull-up resistor).
+                <strong className="text-emerald-200 font-mono">GPIO 12 &amp; .h Fallback:</strong> Stay{' '}
+                <code className="font-mono text-emerald-300">&quot;INPUT_PULLUP&quot;</code>. 2-pass resolution uses safe <code className="font-mono text-cyan-200">.h</code> baseline when Firestore pins are missing, unsafe, or duplicated.
               </div>
               <div className="rounded-xl bg-black/35 border border-white/10 p-2.5">
                 <strong className="text-rose-200 font-mono">Blocked Pins:</strong> 0, 1, 3, 4, 5, 6–11, 18–27, 28–31, 37, 38 + Strip (
                 <code className="font-mono text-white">{boardProfile === '38pin' ? 'GPIO 13' : 'GPIO 2'}</code>).
               </div>
             </div>
+            <p className="font-mono text-[10px] text-slate-400">
+              Diff-only offline NVS writes preserve Flash wear. Serial CLI: <code className="text-emerald-300">nvs update</code> (diff-only sync of all 3 collections), <code className="text-emerald-300">time now</code> (replaces removed 30s clock broadcast), <code className="text-cyan-300">uptsw</code>, <code className="text-cyan-300">romsw</code>, <code className="text-cyan-300">testswitches</code>.
+            </p>
+          </div>
+        )}
+
+        {/* Inline Edit Conflict Guard Banner for `switches_connection` */}
+        {activeTab === COLLECTION_NAMES.SWITCHES_CONNECTION && editSwitchConflictError && (
+          <div
+            role="alert"
+            className="rounded-2xl border border-rose-400/45 bg-rose-500/15 px-4 py-2.5 font-mono text-xs text-rose-200 flex items-center gap-2"
+          >
+            <AlertTriangle className="h-4 w-4 shrink-0 text-rose-300" />
+            <span>{editSwitchConflictError}</span>
           </div>
         )}
 
@@ -1131,7 +1269,7 @@ export default function DeveloperAdminPanel({
           >
             <div className="flex items-center justify-between">
               <span className="font-mono text-xs font-semibold uppercase tracking-wider text-cyan-300">
-                Configure Limit Switch Slot (`switches_connection` • Doc ID SW1–SW{boardProfile === '38pin' ? 4 : 12})
+                Configure Limit Switch Slot (`switches_connection` • Doc ID SW1–SW{MAX_LIMIT_SWITCHES})
               </span>
               <button
                 type="button"
@@ -1164,10 +1302,28 @@ export default function DeveloperAdminPanel({
               return null;
             })()}
 
+            {!addSwitchPinDup.valid && (
+              <p
+                role="alert"
+                className="rounded-xl px-3 py-2 font-mono text-[11px] border bg-rose-500/15 border-rose-400/35 text-rose-200"
+              >
+                {addSwitchPinDup.error}
+              </p>
+            )}
+
+            {!addSwitchBookDup.valid && (
+              <p
+                role="alert"
+                className="rounded-xl px-3 py-2 font-mono text-[11px] border bg-rose-500/15 border-rose-400/35 text-rose-200"
+              >
+                {addSwitchBookDup.error}
+              </p>
+            )}
+
             <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-12 gap-3 items-end">
               <div className="lg:col-span-2">
                 <label className="block font-mono text-[10px] uppercase text-slate-400 mb-1">
-                  Doc ID (SW1–SW{boardProfile === '38pin' ? 4 : 12})
+                  Doc ID (SW1–SW{MAX_LIMIT_SWITCHES})
                 </label>
                 <input
                   type="text"
@@ -1194,7 +1350,7 @@ export default function DeveloperAdminPanel({
                 <input
                   type="number"
                   min={1}
-                  max={boardProfile === '38pin' ? 4 : 12}
+                  max={MAX_LIMIT_SWITCHES}
                   required
                   value={switchForm.switchId}
                   onChange={(e) => setSwitchForm((f) => ({ ...f, switchId: e.target.value }))}
@@ -1229,7 +1385,10 @@ export default function DeveloperAdminPanel({
                   className="w-full rounded-xl bg-black/60 border border-white/15 px-2.5 py-2 font-mono text-xs text-white focus:outline-none focus:border-cyan-400"
                 />
                 <datalist id="safe-switch-gpios">
-                  {DEFAULT_SWITCH_GPIOS_30PIN.map((g) => (
+                  {(boardProfile === '38pin'
+                    ? DEFAULT_SWITCH_GPIOS_38PIN
+                    : DEFAULT_SWITCH_GPIOS_30PIN
+                  ).map((g) => (
                     <option key={g} value={g} />
                   ))}
                 </datalist>
@@ -1328,6 +1487,10 @@ export default function DeveloperAdminPanel({
               </div>
             </div>
 
+            <p className="font-mono text-[10px] text-amber-200/90">
+              If <code className="text-cyan-300">bookUID</code> is set here, leave <code className="text-cyan-300">slot</code> blank in <code className="text-cyan-300">book_names</code> so Pass 1a pinning stays unambiguous.
+            </p>
+
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
               <div className="flex items-center gap-2">
                 <label className="font-mono text-[10px] uppercase text-slate-400 whitespace-nowrap">
@@ -1342,7 +1505,7 @@ export default function DeveloperAdminPanel({
               </div>
               <button
                 type="submit"
-                disabled={adminAuth.mutationBusy}
+                disabled={adminAuth.mutationBusy || !addSwitchPinDup.valid || !addSwitchBookDup.valid}
                 className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-cyan-400/25 border border-cyan-300/50 px-5 py-2 text-xs font-semibold text-cyan-100 hover:bg-cyan-400/35 disabled:opacity-50"
               >
                 <Plus className="h-3.5 w-3.5" />
@@ -1478,9 +1641,10 @@ export default function DeveloperAdminPanel({
               </div>
             </div>
             <p className="font-mono text-[10px] text-slate-400">
-              ESP32 Schema: <code className="text-cyan-300">shelf</code> (1=Left, 2=Right) •{' '}
+              ESP32 Schema: UID max <code className="text-cyan-300">{NVS_MAX_UID_LENGTH}</code> hex chars (NVS key limit) •{' '}
+              <code className="text-cyan-300">shelf</code> (1=Left, 2=Right) •{' '}
               <code className="text-cyan-300">rack</code> (1=Bottom, 2=Top) • Optional{' '}
-              <code className="text-cyan-300">slot</code> (1–3; omit for auto positional assignment).
+              <code className="text-cyan-300">slot</code> (1–3; omit when pinning via <code className="text-cyan-300">switches_connection.bookUID</code>).
             </p>
           </form>
         )}

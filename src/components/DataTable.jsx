@@ -337,6 +337,7 @@ export default function DataTable({
         val === 'STUDENT_SCAN_SUCCESS';
       const isAlert =
         val === 'SECURITY_ALERT' ||
+        val === 'BOOK_WRONG_SHELF' ||
         val === 'CARD_SUSPENDED' ||
         val === 'BOOK_SUSPENDED' ||
         val === 'ERROR';
@@ -368,6 +369,7 @@ export default function DataTable({
         val === 'anonymous' ||
         val === 'UNRECOGNIZED' ||
         val === 'SUSPENDED' ||
+        val === 'WRONG_SHELF_PLACED' ||
         val === 'FAILED';
       const isWarning =
         val === 'unsuccessful' ||

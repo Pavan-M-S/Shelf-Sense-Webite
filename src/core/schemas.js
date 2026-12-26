@@ -22,8 +22,12 @@ export const LIBRARY_LOG_SUBCOLLECTIONS = [
 ];
 
 export const HEX_UID_REGEX = /^[0-9A-F]{4,32}$/;
+export const NVS_MAX_UID_LENGTH = 15;
+export const STUDENT_NAME_MAX_LENGTH = 127;
 export const LOG_DOC_ID_REGEX = /^\d{4}-\d{2}-\d{2}_\d{6}(_\d+)?$/;
-export const SWITCH_DOC_ID_REGEX = /^SW([1-9]|1[0-2])$/;
+export const MAX_LIMIT_SWITCHES = 16;
+export const SWITCH_DOC_ID_REGEX = /^SW([1-9]|1[0-6])$/;
+export const WRONG_SHELF_ALERT_WINDOW_MS = 2 * 60 * 1000;
 
 export const SWITCH_PULLUP_MODES = ['INPUT_PULLUP', 'INPUT'];
 export const SWITCH_WIRING_DEFAULT = 'SERIES_AND_C_NO';
@@ -33,6 +37,9 @@ export const DISALLOWED_RESERVED_GPIOS = [
   0, 1, 3, 6, 7, 8, 9, 10, 11, 20, 24, 28, 29, 30, 31, 37, 38,
 ];
 export const DISALLOWED_PERIPHERAL_GPIOS = [4, 5, 18, 19, 21, 22, 23, 25, 26, 27];
+export const DEFAULT_SWITCH_GPIOS_38PIN = [
+  32, 33, 14, 16, 12, 15, 17, 2, 34, 35, 36, 39,
+];
 export const DEFAULT_SWITCH_GPIOS_30PIN = [
   13, 12, 14, 15, 16, 17, 32, 33, 34, 35, 36, 39,
 ];
@@ -42,12 +49,15 @@ export const SWITCH_CLI_COMMANDS = [
   'clrsw',
   'clruptsw',
   'testswitches',
+  'nvs update',
+  'time now',
 ];
 
 export const LIBRARY_EVENT_TYPES = [
   'STUDENT_SCAN_SUCCESS',
   'BOOK_RETURNED',
   'BOOK_PROCESSED',
+  'BOOK_WRONG_SHELF',
   'BOOK_NOT_RETURNED',
   'WRONG_TAG_ORDER',
   'SECURITY_ALERT',
@@ -58,6 +68,7 @@ export const LIBRARY_EVENT_TYPES = [
 
 export const RETURN_STATUS_TYPES = [
   'RETURNED_SWITCH_ACTIVE',
+  'WRONG_SHELF_PLACED',
   'NOT_RETURNED_TIMEOUT',
   'GUIDANCE_ONLY_NO_SWITCH',
   'WAITING_BOOK_SCAN',
@@ -115,7 +126,7 @@ export const COLLECTION_META = {
     label: 'Switches Connection',
     title: 'Physical Limit Switches Config',
     description:
-      'GPIO & pull-up wiring map for SW1–SW12 (30-pin: 24 switches 2-in-series C+NO) or SW1–SW4 (38-pin).',
+      'GPIO & pull-up wiring map for SW1–SW16 (MAX_LIMIT_SWITCHES=16; active hardware SW1–SW4, 2-in-series C+NO only).',
     idLabel: 'Switch Doc ID',
   },
   [COLLECTION_NAMES.LIBRARY_LOGS_SUCCESSFUL]: {
@@ -128,8 +139,9 @@ export const COLLECTION_META = {
   [COLLECTION_NAMES.LIBRARY_LOGS_UNSUCCESSFUL]: {
     id: COLLECTION_NAMES.LIBRARY_LOGS_UNSUCCESSFUL,
     label: 'Unsuccessful Logs',
-    title: 'Unreturned / Timed-Out Books',
-    description: 'Student & book scanned, but book was not placed on target limit switch within 18s.',
+    title: 'Wrong-Shelf Alerts & Timeouts',
+    description:
+      'Wrong-shelf placement alerts (BOOK_WRONG_SHELF — live buzzer & blinking red strip alarm until fixed) and 18s unreturned timeouts (BOOK_NOT_RETURNED).',
     idLabel: 'Log Doc ID',
   },
   [COLLECTION_NAMES.LIBRARY_LOGS_ANONYMOUS]: {
@@ -230,7 +242,7 @@ export function isLibraryLogCollection(collectionName) {
 /**
  * Evaluates ESP32 GPIO safety & pull-up requirements for `switches_connection`.
  */
-export function getSwitchPinConstraints(pin, { boardType = '30pin' } = {}) {
+export function getSwitchPinConstraints(pin, { boardType = '38pin' } = {}) {
   const pinNum = Number(pin);
   if (!Number.isInteger(pinNum) || pinNum < 0 || pinNum > 39) {
     return {
@@ -291,6 +303,84 @@ export function getSwitchPinConstraints(pin, { boardType = '30pin' } = {}) {
 }
 
 /**
+ * Checks that an active switch does not reuse a GPIO pin already assigned to another active switch
+ * (mirrors the ESP32 firmware's 2-pass duplicate-pin guard).
+ */
+export function validateNoDuplicateSwitchPin(
+  pin,
+  active = true,
+  existingSwitches = [],
+  currentDocId = ''
+) {
+  if (!active) {
+    return { valid: true, conflictDocId: null, error: null };
+  }
+  const rawPin = pin === null || pin === undefined ? '' : String(pin).trim();
+  if (!rawPin) {
+    return { valid: true, conflictDocId: null, error: null };
+  }
+  const pinNum = Number(rawPin);
+  if (!Number.isInteger(pinNum)) {
+    return { valid: true, conflictDocId: null, error: null };
+  }
+
+  const normalizedCurrentId = String(currentDocId ?? '').trim().toUpperCase();
+  const list = Array.isArray(existingSwitches) ? existingSwitches : [];
+  const conflict = list.find((sw) => {
+    if (!sw || !sw.active) return false;
+    const swId = String(sw.id ?? '').trim().toUpperCase();
+    if (normalizedCurrentId && swId === normalizedCurrentId) return false;
+    if (sw.pin === null || sw.pin === undefined || sw.pin === '') return false;
+    return Number(sw.pin) === pinNum;
+  });
+
+  if (conflict) {
+    return {
+      valid: false,
+      conflictDocId: conflict.id,
+      error: `GPIO ${pinNum} is already assigned to active switch ${conflict.id}. Disable ${conflict.id} or choose a unique GPIO pin.`,
+    };
+  }
+  return { valid: true, conflictDocId: null, error: null };
+}
+
+/**
+ * Checks that an active switch does not pin a bookUID already pinned on another active switch.
+ */
+export function validateNoDuplicateSwitchBookUid(
+  bookUID,
+  active = true,
+  existingSwitches = [],
+  currentDocId = ''
+) {
+  if (!active) {
+    return { valid: true, conflictDocId: null, error: null };
+  }
+  const normalizedBookUid = normalizeUid(bookUID);
+  if (!normalizedBookUid) {
+    return { valid: true, conflictDocId: null, error: null };
+  }
+
+  const normalizedCurrentId = String(currentDocId ?? '').trim().toUpperCase();
+  const list = Array.isArray(existingSwitches) ? existingSwitches : [];
+  const conflict = list.find((sw) => {
+    if (!sw || !sw.active) return false;
+    const swId = String(sw.id ?? '').trim().toUpperCase();
+    if (normalizedCurrentId && swId === normalizedCurrentId) return false;
+    return normalizeUid(sw.bookUID) === normalizedBookUid;
+  });
+
+  if (conflict) {
+    return {
+      valid: false,
+      conflictDocId: conflict.id,
+      error: `Book UID ${normalizedBookUid} is already pinned to active switch ${conflict.id}.`,
+    };
+  }
+  return { valid: true, conflictDocId: null, error: null };
+}
+
+/**
  * Normalizes a raw RFID hex UID by trimming whitespace and uppercasing.
  */
 export function normalizeUid(raw) {
@@ -301,9 +391,11 @@ export function normalizeUid(raw) {
 }
 
 /**
- * Validates that an RFID tag/card UID is an uppercase hexadecimal string (4–32 chars).
+ * Validates that an RFID tag/card UID is an uppercase hexadecimal string.
+ * Enforces the ESP32 NVS Preferences 15-character key limit by default (`maxLength = 15`),
+ * while `HEX_UID_REGEX` stays compatible with legacy 4–32 char docs when reading.
  */
-export function validateHexUid(raw) {
+export function validateHexUid(raw, { maxLength = NVS_MAX_UID_LENGTH } = {}) {
   const normalized = normalizeUid(raw);
   if (!normalized) {
     return { valid: false, value: '', error: 'RFID UID is required.' };
@@ -312,10 +404,125 @@ export function validateHexUid(raw) {
     return {
       valid: false,
       value: normalized,
-      error: 'UID must be 4–32 uppercase hexadecimal characters (0-9, A-F).',
+      error: 'UID must be uppercase hexadecimal characters (0-9, A-F).',
+    };
+  }
+  if (maxLength && normalized.length > maxLength) {
+    return {
+      valid: false,
+      value: normalized,
+      error: `UID must be 4–${maxLength} hex characters (ESP32 NVS Preferences key limit is ${NVS_MAX_UID_LENGTH} chars).`,
     };
   }
   return { valid: true, value: normalized, error: null };
+}
+
+/**
+ * Parses a Firestore log timestamp (`YYYY-MM-DD HH:MM:SS`) or doc ID (`YYYY-MM-DD_HHMMSS[_N]`)
+ * into a comparable sortable string and approximate local epoch ms.
+ */
+export function parseLogTimestamp(log) {
+  const rawTs = String(log?.timestamp ?? '').trim();
+  const rawId = String(log?.id ?? '').trim();
+
+  const tsMatch = rawTs.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})/);
+  if (tsMatch) {
+    const [, y, m, d, hh, mm, ss] = tsMatch;
+    const ms = new Date(
+      Number(y),
+      Number(m) - 1,
+      Number(d),
+      Number(hh),
+      Number(mm),
+      Number(ss)
+    ).getTime();
+    return { sortKey: `${y}-${m}-${d} ${hh}:${mm}:${ss}`, ms: Number.isFinite(ms) ? ms : null };
+  }
+
+  const idMatch = rawId.match(/^(\d{4})-(\d{2})-(\d{2})_(\d{2})(\d{2})(\d{2})(?:_(\d+))?/);
+  if (idMatch) {
+    const [, y, m, d, hh, mm, ss, suffix] = idMatch;
+    const ms = new Date(
+      Number(y),
+      Number(m) - 1,
+      Number(d),
+      Number(hh),
+      Number(mm),
+      Number(ss)
+    ).getTime();
+    const paddedSuffix = suffix ? `_${String(suffix).padStart(4, '0')}` : '';
+    return {
+      sortKey: `${y}-${m}-${d} ${hh}:${mm}:${ss}${paddedSuffix}`,
+      ms: Number.isFinite(ms) ? ms : null,
+    };
+  }
+
+  return { sortKey: rawTs || rawId, ms: null };
+}
+
+/**
+ * Aggregates live wrong-shelf alert telemetry from `successful` and `unsuccessful` log streams.
+ * A `BOOK_WRONG_SHELF` alert stays active until a newer `BOOK_RETURNED` resolves the same
+ * `bookUID` or `studentUID` (or flags `isRecent` when within `windowMs`).
+ */
+export function computeWrongShelfTelemetry(
+  successfulLogs = [],
+  unsuccessfulLogs = [],
+  { nowMs = Date.now(), windowMs = WRONG_SHELF_ALERT_WINDOW_MS } = {}
+) {
+  const wrongLogs = (Array.isArray(unsuccessfulLogs) ? unsuccessfulLogs : []).filter(
+    (log) => log?.eventType === 'BOOK_WRONG_SHELF'
+  );
+  const wrongShelfCount = wrongLogs.length;
+
+  if (wrongShelfCount === 0) {
+    return { wrongShelfCount: 0, latestWrongShelfAlert: null };
+  }
+
+  const returnedLogs = (Array.isArray(successfulLogs) ? successfulLogs : [])
+    .filter((log) => log?.eventType === 'BOOK_RETURNED')
+    .map((log) => ({
+      log,
+      bookUID: normalizeUid(log.bookUID),
+      studentUID: normalizeUid(log.studentUID),
+      parsed: parseLogTimestamp(log),
+    }));
+
+  const sortedWrong = wrongLogs
+    .map((log) => ({
+      log,
+      bookUID: normalizeUid(log.bookUID),
+      studentUID: normalizeUid(log.studentUID),
+      parsed: parseLogTimestamp(log),
+    }))
+    .sort((a, b) => b.parsed.sortKey.localeCompare(a.parsed.sortKey));
+
+  const latest = sortedWrong[0];
+  const isResolvedByReturn = returnedLogs.some((ret) => {
+    const matchesBook = Boolean(latest.bookUID && ret.bookUID && ret.bookUID === latest.bookUID);
+    const matchesStudent = Boolean(
+      latest.studentUID && ret.studentUID && ret.studentUID === latest.studentUID
+    );
+    if (!matchesBook && !matchesStudent) return false;
+    return ret.parsed.sortKey >= latest.parsed.sortKey;
+  });
+
+  if (isResolvedByReturn) {
+    return { wrongShelfCount, latestWrongShelfAlert: null };
+  }
+
+  const isRecent =
+    latest.parsed.ms !== null &&
+    nowMs - latest.parsed.ms <= windowMs &&
+    latest.parsed.ms <= nowMs + 60_000;
+
+  return {
+    wrongShelfCount,
+    latestWrongShelfAlert: {
+      ...latest.log,
+      isRecent,
+    },
+  };
 }
 
 /**
@@ -381,7 +588,7 @@ export function normalizeDocument(collectionName, id, rawData = {}) {
     return {
       id: String(id),
       switchId: toFiniteInt(data.id, inferredSwitchId),
-      pin: toFiniteInt(data.pin, 13),
+      pin: toFiniteInt(data.pin, null),
       pullup: SWITCH_PULLUP_MODES.includes(rawPullup) ? rawPullup : 'INPUT_PULLUP',
       shelf: toFiniteInt(data.shelf, 1),
       rack: toFiniteInt(data.rack, 1),
@@ -510,14 +717,19 @@ export function validateBookInput(input = {}, { requireUid = true } = {}) {
 /**
  * Validates input for creating or updating a document in `switches_connection`.
  * Enforces ESP32 GPIO safety rules, pull-up rules (`INPUT` for 34-39, `INPUT_PULLUP` for 12),
- * and `SW1`..`SW12` (30-pin) / `SW1`..`SW4` (38-pin) doc IDs.
+ * duplicate active GPIO/bookUID checks, and `SW1`..`SW16` doc IDs (`MAX_LIMIT_SWITCHES = 16`).
  */
 export function validateSwitchInput(
   input = {},
-  { requireDocId = true, boardType = '30pin' } = {}
+  {
+    requireDocId = true,
+    boardType = '38pin',
+    existingSwitches = null,
+    currentDocId = '',
+  } = {}
 ) {
   const errors = {};
-  const maxSwitches = boardType === '38pin' ? 4 : 12;
+  const maxSwitches = MAX_LIMIT_SWITCHES;
 
   const rawDocId = String(input.docId ?? '').trim().toUpperCase();
   let normalizedDocId = '';
@@ -529,11 +741,7 @@ export function validateSwitchInput(
       errors.docId = `Switch Doc ID must be SW1–SW${maxSwitches} (e.g. SW1).`;
     } else {
       docIndex = Number(match[1]);
-      if (docIndex > maxSwitches) {
-        errors.docId = `For ${boardType} ESP32 boards, Doc ID must be SW1–SW${maxSwitches}.`;
-      } else {
-        normalizedDocId = `SW${docIndex}`;
-      }
+      normalizedDocId = `SW${docIndex}`;
     }
   }
 
@@ -543,16 +751,24 @@ export function validateSwitchInput(
     errors.switchId = `Switch integer ID must be between 1 and ${maxSwitches}.`;
   }
 
-  const pinNum = Number(input.pin);
+  const rawPin = input.pin === null || input.pin === undefined ? '' : String(input.pin).trim();
+  const pinNum = rawPin === '' ? NaN : Number(rawPin);
   const pinCheck = getSwitchPinConstraints(pinNum, { boardType });
-  if (!pinCheck.allowed) {
+  if (rawPin === '') {
+    errors.pin = 'GPIO pin is required.';
+  } else if (!pinCheck.allowed) {
     errors.pin = pinCheck.reason;
   }
 
   const pullup = String(input.pullup ?? '').trim().toUpperCase();
   if (!SWITCH_PULLUP_MODES.includes(pullup)) {
     errors.pullup = 'Pull-up mode must be "INPUT_PULLUP" or "INPUT".';
-  } else if (pinCheck.allowed && pinCheck.requiredPullup && pullup !== pinCheck.requiredPullup) {
+  } else if (
+    rawPin !== '' &&
+    pinCheck.allowed &&
+    pinCheck.requiredPullup &&
+    pullup !== pinCheck.requiredPullup
+  ) {
     errors.pullup = pinCheck.reason;
   }
 
@@ -584,6 +800,33 @@ export function validateSwitchInput(
 
   const wiring = String(input.wiring ?? SWITCH_WIRING_DEFAULT).trim() || SWITCH_WIRING_DEFAULT;
   const active = input.active === undefined ? true : Boolean(input.active);
+
+  if (Array.isArray(existingSwitches) && active) {
+    const excludeDocId = currentDocId || normalizedDocId;
+    if (!errors.pin) {
+      const dupPinCheck = validateNoDuplicateSwitchPin(
+        pinNum,
+        active,
+        existingSwitches,
+        excludeDocId
+      );
+      if (!dupPinCheck.valid) {
+        errors.pin = dupPinCheck.error;
+      }
+    }
+    if (!errors.bookUID && bookUID) {
+      const dupBookCheck = validateNoDuplicateSwitchBookUid(
+        bookUID,
+        active,
+        existingSwitches,
+        excludeDocId
+      );
+      if (!dupBookCheck.valid) {
+        errors.bookUID = dupBookCheck.error;
+      }
+    }
+  }
+
   const ok = Object.keys(errors).length === 0;
 
   return {
@@ -592,7 +835,7 @@ export function validateSwitchInput(
     id: normalizedDocId,
     payload: {
       id: Number.isInteger(switchIdNum) ? switchIdNum : 1,
-      pin: Number.isInteger(pinNum) ? pinNum : 13,
+      pin: Number.isInteger(pinNum) ? pinNum : null,
       pullup: SWITCH_PULLUP_MODES.includes(pullup) ? pullup : 'INPUT_PULLUP',
       shelf: Number.isInteger(shelfNum) ? shelfNum : 1,
       rack: Number.isInteger(rackNum) ? rackNum : 1,
@@ -623,6 +866,8 @@ export function validateStudentInput(input = {}, { requireUid = true } = {}) {
   const name = String(input.name ?? '').trim();
   if (!name) {
     errors.name = 'Student name is required.';
+  } else if (name.length > STUDENT_NAME_MAX_LENGTH) {
+    errors.name = `Student name must be ${STUDENT_NAME_MAX_LENGTH} characters or fewer.`;
   }
 
   const active = Boolean(input.active);

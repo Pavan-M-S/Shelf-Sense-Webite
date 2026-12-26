@@ -7,8 +7,17 @@ import {
   verifyAdminPasscode,
 } from '../src/core/authGuard.js';
 import {
+  COLLECTION_META,
   COLLECTION_NAMES,
+  HEX_UID_REGEX,
+  LIBRARY_EVENT_TYPES,
+  MAX_LIMIT_SWITCHES,
+  NVS_MAX_UID_LENGTH,
+  RETURN_STATUS_TYPES,
+  SWITCH_CLI_COMMANDS,
+  SWITCH_DOC_ID_REGEX,
   computeHeapDelta,
+  computeWrongShelfTelemetry,
   formatHeapDelta,
   getSwitchPinConstraints,
   maskUid,
@@ -18,6 +27,8 @@ import {
   validateBookInput,
   validateHexUid,
   validateLibraryLogUpdate,
+  validateNoDuplicateSwitchBookUid,
+  validateNoDuplicateSwitchPin,
   validateStudentInput,
   validateSwitchInput,
 } from '../src/core/schemas.js';
@@ -96,13 +107,20 @@ describe('authGuard (pure passcode & session engine)', () => {
 });
 
 describe('schemas (exact Firestore normalization & validators)', () => {
-  it('normalizes and validates hexadecimal RFID UIDs', () => {
+  it('normalizes and validates hexadecimal RFID UIDs with 15-char NVS limit', () => {
+    expect(NVS_MAX_UID_LENGTH).toBe(15);
     expect(normalizeUid(' 53:12-9dcd 530001 ')).toBe('53129DCD530001');
     expect(validateHexUid('c94b8554')).toEqual({
       valid: true,
       value: 'C94B8554',
       error: null,
     });
+    expect(validateHexUid('0123456789ABCDE').valid).toBe(true); // 15 chars OK
+    const tooLong = validateHexUid('0123456789ABCDEF'); // 16 chars blocked by NVS key limit
+    expect(tooLong.valid).toBe(false);
+    expect(tooLong.error).toContain('15');
+    // Legacy regex remains backwards-compatible for reading existing >15 char docs
+    expect(HEX_UID_REGEX.test('0123456789ABCDEF')).toBe(true);
     expect(validateHexUid('XYZ123').valid).toBe(false);
     expect(validateHexUid('AB').valid).toBe(false);
   });
@@ -251,6 +269,7 @@ describe('schemas (exact Firestore normalization & validators)', () => {
     expect(invalidBook.errors.slot).toBeTruthy();
 
     expect(validateStudentInput({ uid: '37e09604', name: 'Shivank', active: true }).ok).toBe(true);
+    expect(validateStudentInput({ uid: '37e09604', name: 'A'.repeat(128), active: true }).ok).toBe(false);
     expect(validateBookInput({ uid: '53DF90CD530001', name: 'Out of bounds slot', shelf: 1, rack: 1, slot: 4 }).ok).toBe(false);
     expect(validateLibraryLogUpdate({ eventType: '', statusNote: 'ok' }).ok).toBe(false);
     expect(
@@ -334,17 +353,158 @@ describe('schemas (exact Firestore normalization & validators)', () => {
       }).ok
     ).toBe(true);
 
-    // Reserved, peripheral, and LED strip pins rejected
+    // Missing pin must NOT default to GPIO 13 (LED_STRIP_PIN on active 38-pin profile)
+    const missingPinSwitch = normalizeDocument(COLLECTION_NAMES.SWITCHES_CONNECTION, 'SW3', {
+      id: 3,
+      shelf: 1,
+      rack: 2,
+      slot: 1,
+    });
+    expect(missingPinSwitch.pin).toBeNull();
+
+    // MAX_LIMIT_SWITCHES = 16 (SW1..SW16 allowed; SW0/SW17 rejected) & new CLI commands
+    expect(MAX_LIMIT_SWITCHES).toBe(16);
+    expect(SWITCH_DOC_ID_REGEX.test('SW1')).toBe(true);
+    expect(SWITCH_DOC_ID_REGEX.test('SW16')).toBe(true);
+    expect(SWITCH_DOC_ID_REGEX.test('SW0')).toBe(false);
+    expect(SWITCH_DOC_ID_REGEX.test('SW17')).toBe(false);
+    expect(SWITCH_CLI_COMMANDS).toContain('nvs update');
+    expect(SWITCH_CLI_COMMANDS).toContain('time now');
+
+    // Reserved, peripheral, and LED strip pins rejected (38-pin is default, blocks GPIO 13)
     expect(getSwitchPinConstraints(5).allowed).toBe(false);
     expect(getSwitchPinConstraints(2, { boardType: '30pin' }).allowed).toBe(false);
     expect(getSwitchPinConstraints(13, { boardType: '30pin' }).allowed).toBe(true);
     expect(getSwitchPinConstraints(13, { boardType: '38pin' }).allowed).toBe(false);
+    expect(getSwitchPinConstraints(13).allowed).toBe(false);
+    expect(getSwitchPinConstraints(32, { boardType: '38pin' }).allowed).toBe(true);
+    expect(getSwitchPinConstraints(33, { boardType: '38pin' }).allowed).toBe(true);
+    expect(getSwitchPinConstraints(14, { boardType: '38pin' }).allowed).toBe(true);
+    expect(getSwitchPinConstraints(16, { boardType: '38pin' }).allowed).toBe(true);
     expect(
       validateSwitchInput(
-        { docId: 'SW5', switchId: 5, pin: 32, pullup: 'INPUT_PULLUP', shelf: 1, rack: 1, slot: 1 },
+        { docId: 'SW16', switchId: 16, pin: 32, pullup: 'INPUT_PULLUP', shelf: 1, rack: 1, slot: 1 },
+        { boardType: '38pin' }
+      ).ok
+    ).toBe(true);
+    expect(
+      validateSwitchInput(
+        { docId: 'SW17', switchId: 17, pin: 32, pullup: 'INPUT_PULLUP', shelf: 1, rack: 1, slot: 1 },
         { boardType: '38pin' }
       ).ok
     ).toBe(false);
+
+    // Duplicate active GPIO pin and duplicate active bookUID guards
+    const existingSwitches = [
+      { id: 'SW1', pin: 32, bookUID: '53129DCD530001', active: true },
+      { id: 'SW2', pin: 33, bookUID: '53DD90CD530001', active: false },
+    ];
+    expect(validateNoDuplicateSwitchPin(32, true, existingSwitches, 'SW3').valid).toBe(false);
+    expect(validateNoDuplicateSwitchPin(32, true, existingSwitches, 'SW1').valid).toBe(true);
+    expect(validateNoDuplicateSwitchPin(33, true, existingSwitches, 'SW3').valid).toBe(true);
+    expect(validateNoDuplicateSwitchPin(32, false, existingSwitches, 'SW3').valid).toBe(true);
+    expect(
+      validateNoDuplicateSwitchBookUid('53129dcd530001', true, existingSwitches, 'SW3').valid
+    ).toBe(false);
+    expect(
+      validateSwitchInput(
+        { docId: 'SW3', switchId: 3, pin: 32, pullup: 'INPUT_PULLUP', shelf: 1, rack: 1, slot: 1 },
+        { boardType: '38pin', existingSwitches }
+      ).ok
+    ).toBe(false);
+    expect(
+      validateSwitchInput(
+        {
+          docId: 'SW3',
+          switchId: 3,
+          pin: 14,
+          pullup: 'INPUT_PULLUP',
+          shelf: 1,
+          rack: 1,
+          slot: 1,
+          bookUID: '53129DCD530001',
+        },
+        { boardType: '38pin', existingSwitches }
+      ).ok
+    ).toBe(false);
+  });
+
+  it('supports BOOK_WRONG_SHELF & WRONG_SHELF_PLACED and aggregates wrongShelfCount telemetry', () => {
+    expect(LIBRARY_EVENT_TYPES).toContain('BOOK_WRONG_SHELF');
+    expect(RETURN_STATUS_TYPES).toContain('WRONG_SHELF_PLACED');
+    expect(COLLECTION_META[COLLECTION_NAMES.LIBRARY_LOGS_UNSUCCESSFUL].description).toContain(
+      'BOOK_WRONG_SHELF'
+    );
+
+    const wrongLog = normalizeDocument(
+      COLLECTION_NAMES.LIBRARY_LOGS_UNSUCCESSFUL,
+      '2026-12-27_014500',
+      {
+        eventType: 'BOOK_WRONG_SHELF',
+        returnStatus: 'WRONG_SHELF_PLACED',
+        bookTitle: 'Geronimo Stilton',
+        bookUID: '53129DCD530001',
+        studentName: 'M.A. Pavan',
+        studentUID: '8DC0FA6B',
+        shelf: 1,
+        rack: 1,
+        switchInfo: 'SW#2 (GPIO33 S2R1#1) -> WRONG SLOT',
+        timestamp: '2026-12-27 01:45:00',
+      }
+    );
+    expect(wrongLog.category).toBe('unsuccessful');
+    expect(wrongLog.eventType).toBe('BOOK_WRONG_SHELF');
+    expect(wrongLog.returnStatus).toBe('WRONG_SHELF_PLACED');
+
+    const timeoutLog = normalizeDocument(
+      COLLECTION_NAMES.LIBRARY_LOGS_UNSUCCESSFUL,
+      '2026-12-27_014000',
+      {
+        eventType: 'BOOK_NOT_RETURNED',
+        returnStatus: 'NOT_RETURNED_TIMEOUT',
+        timestamp: '2026-12-27 01:40:00',
+      }
+    );
+
+    // Unresolved wrong-shelf alert stays active & counts only BOOK_WRONG_SHELF
+    const activeResult = computeWrongShelfTelemetry([], [wrongLog, timeoutLog], {
+      nowMs: new Date(2026, 11, 27, 1, 45, 30).getTime(),
+    });
+    expect(activeResult.wrongShelfCount).toBe(1);
+    expect(activeResult.latestWrongShelfAlert?.id).toBe('2026-12-27_014500');
+    expect(activeResult.latestWrongShelfAlert?.isRecent).toBe(true);
+
+    // Newer BOOK_RETURNED for a different book & student does NOT clear alert
+    const unrelatedReturn = normalizeDocument(
+      COLLECTION_NAMES.LIBRARY_LOGS_SUCCESSFUL,
+      '2026-12-27_014600',
+      {
+        eventType: 'BOOK_RETURNED',
+        bookUID: '53DE90CD530001',
+        studentUID: 'C94B8554',
+        timestamp: '2026-12-27 01:46:00',
+      }
+    );
+    expect(
+      computeWrongShelfTelemetry([unrelatedReturn], [wrongLog, timeoutLog]).latestWrongShelfAlert
+        ?.id
+    ).toBe('2026-12-27_014500');
+
+    // Newer BOOK_RETURNED for the same book clears the active banner while preserving count
+    const fixedReturn = normalizeDocument(
+      COLLECTION_NAMES.LIBRARY_LOGS_SUCCESSFUL,
+      '2026-12-27_014630',
+      {
+        eventType: 'BOOK_RETURNED',
+        bookUID: '53129DCD530001',
+        studentUID: '8DC0FA6B',
+        statusNote: 'Corrected from wrong SW#2',
+        timestamp: '2026-12-27 01:46:30',
+      }
+    );
+    const clearedResult = computeWrongShelfTelemetry([fixedReturn], [wrongLog, timeoutLog]);
+    expect(clearedResult.wrongShelfCount).toBe(1);
+    expect(clearedResult.latestWrongShelfAlert).toBeNull();
   });
 });
 
@@ -399,7 +559,7 @@ describe('tableEngine (sorting, filtering, pagination, exports)', () => {
     expect(sortedNatural.pageCount).toBe(2);
   });
 
-  it('filters split library_logs by category and returnStatus facets', () => {
+  it('filters split library_logs by category, eventType, and returnStatus facets', () => {
     const logs = [
       {
         id: '2026-11-10_100908',
@@ -419,6 +579,15 @@ describe('tableEngine (sorting, filtering, pagination, exports)', () => {
         rack: 1,
         shelf: 1,
       },
+      {
+        id: '2026-11-10_102000',
+        category: 'unsuccessful',
+        eventType: 'BOOK_WRONG_SHELF',
+        returnStatus: 'WRONG_SHELF_PLACED',
+        switchInfo: 'SW#2 (GPIO33 S2R1#1) -> WRONG SLOT',
+        rack: 1,
+        shelf: 1,
+      },
     ];
 
     const filtered = processTableRows(logs, {
@@ -434,7 +603,17 @@ describe('tableEngine (sorting, filtering, pagination, exports)', () => {
     expect(filtered.facetOptions.returnStatuses).toEqual([
       'NOT_RETURNED_TIMEOUT',
       'RETURNED_SWITCH_ACTIVE',
+      'WRONG_SHELF_PLACED',
     ]);
+
+    const wrongFiltered = processTableRows(logs, {
+      collectionName: COLLECTION_NAMES.LIBRARY_LOGS_UNSUCCESSFUL,
+      filters: { eventType: 'BOOK_WRONG_SHELF', returnStatus: 'WRONG_SHELF_PLACED' },
+      page: 1,
+      pageSize: 10,
+    });
+    expect(wrongFiltered.filteredCount).toBe(1);
+    expect(wrongFiltered.pageRows[0].id).toBe('2026-11-10_102000');
 
     const switchRows = [
       { id: 'SW1', switchId: 1, pin: 13, pullup: 'INPUT_PULLUP', shelf: 1, rack: 1, slot: 1, active: true },

@@ -22,10 +22,10 @@ const SIMULATION_STAGES = [
   },
   {
     id: 'GUIDE',
-    title: 'WS2812B SHELF ZONE LIT (GPIO 13)',
-    subtitle: '15-LED Segment Illuminated • 16×2 LCD Scrolling Title',
+    title: 'WS2812B 3-LED SLOT LIT (GPIO 13)',
+    subtitle: '3-LED Green Target + White Gradient • LCD Countdown',
     litZone: 0,
-    indicator: 'ZONE 1 LIT',
+    indicator: 'SLOT GREEN',
     lcdLine1: 'ShelfSense Book ',
     lcdLine2: 'Shelf:1  Rack:1 ',
   },

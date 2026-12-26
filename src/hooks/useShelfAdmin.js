@@ -8,8 +8,11 @@ import {
 } from '../core/authGuard.js';
 import {
   COLLECTION_NAMES,
+  computeWrongShelfTelemetry,
   validateBookInput,
   validateLibraryLogUpdate,
+  validateNoDuplicateSwitchBookUid,
+  validateNoDuplicateSwitchPin,
   validateStudentInput,
   validateSwitchInput,
 } from '../core/schemas.js';
@@ -294,7 +297,8 @@ export function useShelfAdmin(options = {}) {
       runMutation(async () => {
         const check = validateSwitchInput(input, {
           requireDocId: true,
-          boardType: optionsArg.boardType || '30pin',
+          boardType: optionsArg.boardType || '38pin',
+          existingSwitches: switches.data,
         });
         if (!check.ok) {
           const firstMsg = Object.values(check.errors)[0];
@@ -314,7 +318,9 @@ export function useShelfAdmin(options = {}) {
           { ...input, docId },
           {
             requireDocId: true,
-            boardType: optionsArg.boardType || '30pin',
+            boardType: optionsArg.boardType || '38pin',
+            existingSwitches: switches.data,
+            currentDocId: docId,
           }
         );
         if (!check.ok) {
@@ -330,7 +336,37 @@ export function useShelfAdmin(options = {}) {
 
   const toggleSwitchActive = useCallback(
     (docId, currentActive) =>
-      runMutation(() => switches.updateDocument(docId, { active: !currentActive })),
+      runMutation(async () => {
+        const nextActive = !currentActive;
+        if (nextActive) {
+          const target = switches.data.find((sw) => sw.id === docId);
+          if (target) {
+            const dupPin = validateNoDuplicateSwitchPin(
+              target.pin,
+              true,
+              switches.data,
+              docId
+            );
+            if (!dupPin.valid) {
+              const err = new Error(dupPin.error);
+              err.fieldErrors = { pin: dupPin.error };
+              throw err;
+            }
+            const dupBook = validateNoDuplicateSwitchBookUid(
+              target.bookUID,
+              true,
+              switches.data,
+              docId
+            );
+            if (!dupBook.valid) {
+              const err = new Error(dupBook.error);
+              err.fieldErrors = { bookUID: dupBook.error };
+              throw err;
+            }
+          }
+        }
+        return switches.updateDocument(docId, { active: nextActive });
+      }),
     [runMutation, switches]
   );
 
@@ -429,6 +465,10 @@ export function useShelfAdmin(options = {}) {
     const returnedBooksCount = successfulLogs.data.filter(
       (log) => log.eventType === 'BOOK_RETURNED'
     ).length;
+    const { wrongShelfCount, latestWrongShelfAlert } = computeWrongShelfTelemetry(
+      successfulLogs.data,
+      unsuccessfulLogs.data
+    );
     const notReturnedCount = unsuccessfulLogs.data.length;
     const totalSwitches = switches.data.length;
     const activeSwitches = switches.data.filter((sw) => sw.active).length;
@@ -531,6 +571,8 @@ export function useShelfAdmin(options = {}) {
       anonymousLogsCount,
       returnedBooksCount,
       notReturnedCount,
+      wrongShelfCount,
+      latestWrongShelfAlert,
       logsError: libraryLogs.error,
       booksError: books.error,
       switchesError: switches.error,

@@ -50,18 +50,18 @@ const WORKFLOW_STEPS = [
   },
   {
     step: '03',
-    title: 'WS2812B Zone & 16×2 LCD Guidance',
-    badge: 'LED Strip • 0x27 LCD',
+    title: 'WS2812B Slot & 16×2 LCD Guidance',
+    badge: '3-LED + Gradient • 0x27',
     detail:
-      'The target 15-LED segment lights up on the 60-LED WS2812B strip (GPIO 2 on 30-pin / GPIO 13 on 38-pin) while the 16×2 I2C LCD scrolls the full title, coordinates & 18s countdown.',
-    hardware: 'WS2812B 60-LED Strip • 16×2 I2C LCD',
+      'On the 15-LED rack ([1 margin] [3 Slot1] [2 gap] [3 Slot2] [2 gap] [3 Slot3] [1 margin]), the target 3-LED slot glows solid green with a breathing faint-white distance gradient, while the 16×2 I2C LCD scrolls the full title, coordinates & countdown (13, 10, 8, 5, 4, 3, 2, 1s).',
+    hardware: 'WS2812B 60-LED Strip (GPIO 13) • 16×2 I2C LCD',
   },
   {
     step: '04',
     title: 'Limit-Switch Confirm & Split Sync',
-    badge: 'SW1–12 → FIRESTORE',
+    badge: 'SW1–16 → FIRESTORE',
     detail:
-      'When the book presses its target wired limit switch (2-in-series C+NO, SW1–12 on 30-pin or SW1–4 on 38-pin) within 18s, BOOK_RETURNED logs to library_logs/records/successful; timeouts log BOOK_NOT_RETURNED (unsuccessful) and anomalies log to anonymous.',
+      'Placing the book on its target wired switch (2-in-series C+NO only, never NC; SW1–SW16 cap, active hardware SW1–SW4) logs BOOK_RETURNED to successful. Wrong slots immediately trigger BOOK_WRONG_SHELF (WRONG_SHELF_PLACED) with buzzer + red LED + blinking red strip & green target until fixed; 18s timeouts log BOOK_NOT_RETURNED to unsuccessful.',
     hardware: 'Limit Switches (C+NO Series) • Buzzer (GPIO 27) • Core 0 Sync',
   },
 ];
@@ -77,10 +77,10 @@ const CAPABILITIES = [
   },
   {
     icon: Sparkles,
-    title: '60-LED WS2812B Shelf Guidance',
-    tag: '4 Zones • Strip LED',
+    title: '60-LED WS2812B Slot Gradient',
+    tag: '3-LED Target + White',
     description:
-      'Divides 60 NeoPixel LEDs into four 15-LED shelf/rack segments (0–14, 15–29, 30–44, 45–59; GPIO 2 on 30-pin / GPIO 13 on 38-pin) capped at 60/255 brightness.',
+      'Four 15-LED racks (GPIO 13 on 38-pin / GPIO 2 on 30-pin) follow [1 margin] [3 Slot1] [2 gap] [3 Slot2] [2 gap] [3 Slot3] [1 margin]: target 3 LEDs solid green + breathing faint-white distance gradient, or full-strip blinking red + green target on wrong-shelf alert.',
     accent: 'emerald',
   },
   {
@@ -88,31 +88,31 @@ const CAPABILITIES = [
     title: '16×2 I2C LCD + 5-Min Auto-Dim',
     tag: 'Strictly Patron UI',
     description:
-      'Dedicated 16×2 PCF8574 LCD (SDA 21, SCL 22) smoothly scrolls long book titles and coordinates while suppressing all Wi-Fi/cloud diagnostics from the patron screen.',
+      'Dedicated 16×2 PCF8574 LCD (SDA 21, SCL 22) scrolls long book titles, coordinates, and countdown (13, 10, 8, 5, 4, 3, 2, 1s), or displays "Book Placed In / Wrong Spot!" during live wrong-shelf alarms.',
     accent: 'cyan',
   },
   {
     icon: Cpu,
     title: 'Dual-Core FreeRTOS Multiprocessing',
-    tag: 'AMP Core 1 + Core 0',
+    tag: '15s / 30s Auto-Sync',
     description:
-      'Core 1 (Priority 3) runs zero-latency RC522 polling, limit-switch debouncing & LCD UI; Core 0 (Priority 1) handles Firebase sync every 20s idle (alternating switches_connection + uptsw) & 15s offline flush.',
+      'Core 1 (Priority 3) runs zero-latency RC522 polling, limit-switch debouncing & LCD UI; Core 0 (Priority 1) auto-syncs student_names every 15s, book_names & switches_connection on odd cycles (30s), and flushes offline logs — plus CLI time now (replaces removed automatic 30s clock broadcast) & nvs update.',
     accent: 'indigo',
   },
   {
     icon: ShieldAlert,
-    title: 'Security & Return Verification Alerts',
+    title: 'Wrong-Shelf & Return Alerts',
     tag: '3-Stream Audit',
     description:
-      'Routes verified returns to successful, 18s missed placements (BOOK_NOT_RETURNED) to unsuccessful, and WRONG_TAG_ORDER, suspended cards, or SECURITY_ALERT alarms to anonymous.',
+      'Routes verified returns (BOOK_RETURNED) to successful, immediate wrong-slot alerts (BOOK_WRONG_SHELF / WRONG_SHELF_PLACED) & 18s timeouts (BOOK_NOT_RETURNED) to unsuccessful, and WRONG_TAG_ORDER, suspended cards, or SECURITY_ALERT alarms to anonymous.',
     accent: 'amber',
   },
   {
     icon: Zap,
     title: 'Set-Difference Flash Wear Levelling',
-    tag: 'Δ Delta Sync',
+    tag: 'Δ Diff-Only NVS',
     description:
-      'Computes the symmetric set difference Δ between Firestore and NVS ROM every 20s (idle) and post-round so only changed records trigger Flash writes.',
+      'Computes symmetric set difference Δ between Firestore and NVS ROM every 15s (students) / odd 30s cycles (books & switches), post-round, and via CLI nvs update so only changed keys trigger Flash writes.',
     accent: 'emerald',
   },
 ];
@@ -138,14 +138,14 @@ const HARDWARE_SPECS = [
   },
   {
     name: '60-LED WS2812B Strip',
-    role: '4-Zone Shelf Guidance',
-    spec: 'DIN=GPIO 2 (30-pin) / GPIO 13 (38-pin) • 4 Zones (LEDs 0–14, 15–29, 30–44, 45–59) • Brightness 60/255',
+    role: '4×15-LED Slot Gradient',
+    spec: 'DIN=GPIO 13 (38-pin active) / GPIO 2 (30-pin) • 15-LED rack layout [1 margin] [3 Slot1] [2 gap] [3 Slot2] [2 gap] [3 Slot3] [1 margin] • Green 3-LED target + breathing faint-white gradient; blinking red + green target on wrong-shelf alert',
     rail: 'External 5V / MB102',
   },
   {
-    name: 'Limit Switches (SW1–SW12)',
+    name: 'Limit Switches (SW1–SW16)',
     role: 'Physical Return Sensors',
-    spec: 'SW1–SW12 (30-pin: 24 switches 2-in-series C+NO across slots 1–3) or SW1–SW4 (38-pin); GPIO 34–39 use ext 10kΩ INPUT, GPIO 12 uses INPUT_PULLUP',
+    spec: 'MAX_LIMIT_SWITCHES=16 (active hardware SW1–SW4 on GPIO 32, 33, 14, 16; 2-in-series C+NO only, never NC) • 2-pass .h baseline + Firestore override • GPIO 34–39 force ext 10kΩ INPUT',
     rail: '3.3V Pull-Up / Ext 10kΩ',
   },
   {
@@ -159,7 +159,7 @@ const HARDWARE_SPECS = [
 const FAQ_ITEMS = [
   {
     q: 'How does ShelfSense verify whether a scanned book was actually placed on the shelf?',
-    a: 'After an authenticated patron scans a book tag, Core 1 lights the target WS2812B LED zone, scrolls "Shelf:X Rack:Y" on the 16×2 I2C LCD, and monitors wired C+NO limit switches (SW1–SW12 on 30-pin ESP32 across slots 1–3 per shelf/rack, or SW1–SW4 on 38-pin) for 18 seconds. Pressing the switch logs BOOK_RETURNED under library_logs/records/successful; missing the 18s window logs BOOK_NOT_RETURNED under library_logs/records/unsuccessful.',
+    a: 'After an authenticated patron scans a book tag, Core 1 lights the target 3-LED slot in solid green with a breathing faint-white distance gradient across the 15-LED rack ([1 margin] [3 Slot1] [2 gap] [3 Slot2] [2 gap] [3 Slot3] [1 margin]), scrolls the countdown (13, 10, 8, 5, 4, 3, 2, 1s) on the 16×2 I2C LCD, and monitors wired C+NO limit switches (SW1–SW16 cap; active hardware SW1–SW4). Correct placement logs BOOK_RETURNED to successful; placing on the wrong slot immediately logs BOOK_WRONG_SHELF (WRONG_SHELF_PLACED) to unsuccessful while sounding the buzzer + red LED + blinking red strip with green target until fixed; missing the 18s window logs BOOK_NOT_RETURNED to unsuccessful.',
   },
   {
     q: 'What happens if the school library loses Wi-Fi connectivity?',
@@ -171,7 +171,7 @@ const FAQ_ITEMS = [
   },
   {
     q: 'How does Symmetric Set-Difference Sync protect the ESP32 Flash memory?',
-    a: 'Instead of rewriting the entire catalog on every sync cycle, Core 0 computes Δ = (C \\ R) ∪ (R \\ C) ∪ {x ∈ C ∩ R | state_C(x) ≠ state_R(x)} during 20s idle checks and post-round syncs, writing only changed records to NVS Flash.',
+    a: 'Instead of rewriting the entire catalog on every sync cycle, Core 0 computes Δ = (C \\ R) ∪ (R \\ C) ∪ {x ∈ C ∩ R | state_C(x) ≠ state_R(x)} on 15s auto-sync cycles (student_names every 15s; book_names & switches_connection on odd cycles / 30s) or via the manual CLI command nvs update, writing only changed records to NVS Flash. On-demand clock sync is triggered with CLI command time now (replacing the removed automatic 30s clock broadcast).',
   },
   {
     q: 'Can public visitors modify books, students, or logs from this portal?',
@@ -266,7 +266,7 @@ const LIMITATIONS_LIST = [
   },
   {
     issue: 'Switch Pin Constraints & Series Wiring',
-    mitigation: 'Input-only GPIOs 34–39 require external 10kΩ 3.3V pull-ups (INPUT) and GPIO 12 must stay INPUT_PULLUP; synced dynamically from Firestore switches_connection (boot + alternate 20s idle cycles + uptsw).',
+    mitigation: 'Input-only GPIOs 34–39 force external 10kΩ 3.3V pull-ups (INPUT) and GPIO 12 stays INPUT_PULLUP; 2-pass resolution falls back to safe .h pins if Firestore entries are missing, unsafe, or duplicated. Syncs from switches_connection every odd 15s cycle (30s) + boot + CLI uptsw / nvs update.',
   },
   {
     issue: 'Initial Book Tagging Effort',
@@ -398,7 +398,7 @@ export default function CustomerShowcase({
     },
     {
       id: COLLECTION_NAMES.LIBRARY_LOGS_UNSUCCESSFUL,
-      label: 'Not Returned',
+      label: 'Not Returned / Wrong Slot',
       count: unsuccessfulLogs.length,
     },
     {
@@ -451,8 +451,77 @@ export default function CustomerShowcase({
     };
   }, [activeTab, books, collections, students]);
 
+  const wrongShelfAlert = telemetry?.latestWrongShelfAlert || null;
+  const wrongShelfBanner = wrongShelfAlert ? (
+    <div
+      role="alert"
+      aria-live="assertive"
+      className="mx-auto max-w-7xl px-4 sm:px-6 pt-24 sm:pt-28 pb-2 -mb-16 sm:-mb-20 relative z-20"
+    >
+      <div className="rounded-3xl border-2 border-rose-400/75 bg-rose-500/20 backdrop-blur-xl px-5 py-4 shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex items-start gap-3.5">
+          <span className="mt-0.5 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-rose-500/35 border border-rose-300/60 text-white animate-pulse">
+            <AlertTriangle className="h-6 w-6" />
+          </span>
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-full bg-rose-500/80 px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-white">
+                WRONG-SHELF ALARM ACTIVE
+              </span>
+              <span className="font-mono text-[11px] text-rose-200">
+                Buzzer + Red LED + Blinking Red Strip
+              </span>
+            </div>
+            <p className="text-sm sm:text-base font-bold text-white">
+              &ldquo;{wrongShelfAlert.bookTitle || wrongShelfAlert.bookUID || 'Your scanned book'}&rdquo; was placed on the wrong slot!
+            </p>
+            <p className="text-xs sm:text-sm text-rose-100">
+              Please move it to{' '}
+              <strong className="font-mono text-emerald-200">
+                Shelf {wrongShelfAlert.shelf ?? '—'} (
+                {Number(wrongShelfAlert.shelf) === 1
+                  ? 'Left'
+                  : Number(wrongShelfAlert.shelf) === 2
+                  ? 'Right'
+                  : `Bay ${wrongShelfAlert.shelf ?? '—'}`}
+                ) • Rack {wrongShelfAlert.rack ?? '—'} (
+                {Number(wrongShelfAlert.rack) === 1
+                  ? 'Bottom'
+                  : Number(wrongShelfAlert.rack) === 2
+                  ? 'Top'
+                  : `Row ${wrongShelfAlert.rack ?? '—'}`}
+                )
+              </strong>{' '}
+              where the 3 target LEDs are glowing solid green to silence the alarm.
+            </p>
+            {(wrongShelfAlert.studentName || wrongShelfAlert.switchInfo || wrongShelfAlert.timestamp) && (
+              <p className="font-mono text-[11px] text-rose-200/90">
+                {wrongShelfAlert.studentName ? `Patron: ${wrongShelfAlert.studentName}` : ''}
+                {wrongShelfAlert.switchInfo && wrongShelfAlert.switchInfo !== 'None'
+                  ? ` • ${wrongShelfAlert.switchInfo}`
+                  : ''}
+                {wrongShelfAlert.timestamp ? ` • ${wrongShelfAlert.timestamp}` : ''}
+              </p>
+            )}
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            setActiveTab(COLLECTION_NAMES.LIBRARY_LOGS_UNSUCCESSFUL);
+            if (onSelectCustomerSection) onSelectCustomerSection('tech');
+          }}
+          className="shrink-0 self-start md:self-center rounded-full bg-rose-500/80 hover:bg-rose-500 px-4 py-2 text-xs font-semibold text-white transition-colors"
+        >
+          View Live Alert Log
+        </button>
+      </div>
+    </div>
+  ) : null;
+
   return (
     <main ref={revealContainerRef} id="top" className="relative z-10 pb-20">
+      {wrongShelfBanner}
       {customerSection === 'about' ? (
         <>
           {/* =================================================================
@@ -1264,7 +1333,10 @@ export default function CustomerShowcase({
                       const isStudentWait = log.eventType === 'STUDENT_SCAN_SUCCESS';
                       const isPreNtp = String(log.timestamp || log.id || '').startsWith('1970-01-01');
                       const pillClass =
-                        cat === 'anonymous' || log.eventType === 'SECURITY_ALERT'
+                        cat === 'anonymous' ||
+                        log.eventType === 'SECURITY_ALERT' ||
+                        log.eventType === 'BOOK_WRONG_SHELF' ||
+                        log.returnStatus === 'WRONG_SHELF_PLACED'
                           ? 'bg-rose-500/15 border-rose-400/35 text-rose-200'
                           : cat === 'unsuccessful' || log.eventType === 'BOOK_NOT_RETURNED'
                           ? 'bg-amber-400/15 border-amber-400/30 text-amber-200'
@@ -1280,6 +1352,8 @@ export default function CustomerShowcase({
                             <p className="text-xs font-semibold text-white truncate">
                               {isStudentWait
                                 ? `${log.studentName || 'Student'} • Waiting for Book Scan`
+                                : log.eventType === 'BOOK_WRONG_SHELF'
+                                ? `${log.bookTitle || 'Book'} • Wrong Spot!`
                                 : log.bookTitle || log.action || log.eventType}
                             </p>
                             <p className="text-[11px] text-slate-400 truncate">
