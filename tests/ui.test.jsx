@@ -205,7 +205,7 @@ describe('UI Components & Pages SSR Smoke Checks', () => {
     expect(aboutHtml).toContain('The ShelfSense Solution');
     expect(aboutHtml).toContain('Where ShelfSense Can Be Used');
     expect(aboutHtml).toContain('Key Advantages');
-    expect(aboutHtml).toContain('Disadvantages &amp; Mitigations');
+    expect(aboutHtml).toContain('Limits &amp; How We Handle Them');
 
     const techHtml = renderToStaticMarkup(
       <CustomerShowcase
@@ -219,33 +219,27 @@ describe('UI Components & Pages SSR Smoke Checks', () => {
 
     expect(techHtml).toContain('Geronimo Stilton');
     expect(techHtml).toContain('Shelf Availability');
-    expect(techHtml).toContain('Interactive Smart Rack');
-    expect(techHtml).toContain('Embedded Architecture');
-    expect(techHtml).toContain('Formal Mathematical Foundations');
-    expect(techHtml).toContain('Successful Returns');
-    expect(techHtml).toContain('Not Returned');
-    expect(techHtml).toContain('Alerts &amp; Errors');
-    expect(techHtml).toContain('Slot1');
-    // Updated 15s sync cadence, countdown, 15-LED rack layout, CLI commands, and SW1-SW16 copy
-    expect(techHtml).toContain('15s');
-    expect(techHtml).toContain('30s');
-    expect(techHtml).toContain('13, 10, 8, 5, 4, 3, 2, 1s');
-    expect(techHtml).toContain('[1 margin] [3 Slot1] [2 gap] [3 Slot2] [2 gap] [3 Slot3] [1 margin]');
-    expect(techHtml).toContain('nvs update');
-    expect(techHtml).toContain('time now');
-    expect(techHtml).toContain('BOOK_WRONG_SHELF');
-    expect(techHtml).toContain('SW1–SW16');
-    expect(aboutHtml).toContain('13, 10, 8, 5, 4, 3, 2, 1s');
-    expect(aboutHtml).toContain('nvs update');
-    expect(aboutHtml).toContain('BOOK_WRONG_SHELF');
-    expect(aboutHtml).not.toContain('20s idle');
-
-    // Strictly zero admin write controls in either public section
+    expect(techHtml).toContain('Find Any Book on the Shelf');
+    expect(techHtml).toContain('Simple Parts Inside the Smart Shelf');
+    expect(techHtml).toContain('Smart Matching Logic');
+    expect(techHtml).toContain('Returned');
+    expect(techHtml).toContain('Needs Attention');
+    expect(techHtml).toContain('Other Alerts');
+    expect(techHtml).toContain('Spot 1');
+    expect(techHtml).toContain('View-Only Mode');
+    // Public view stays clean and jargon-free for everyday clients & visitors
     for (const html of [aboutHtml, techHtml]) {
       expect(html).not.toContain('Bulk Delete');
       expect(html).not.toContain('Add Book');
       expect(html).not.toContain('Add Student');
       expect(html).not.toContain('ADMIN WRITE MODE UNLOCKED');
+      expect(html).not.toContain('onSnapshot');
+      expect(html).not.toContain('book_names');
+      expect(html).not.toContain('library_logs');
+      expect(html).not.toContain('GPIO 13');
+      expect(html).not.toContain('MFRC522');
+      expect(html).not.toContain('Export CSV');
+      expect(html).not.toContain('Export JSON');
     }
   });
 
@@ -323,14 +317,18 @@ describe('UI Components & Pages SSR Smoke Checks', () => {
       />
     );
     expect(navHtml).toContain('About Project');
-    expect(navHtml).toContain('Tech &amp; Live Data');
-    expect(navHtml).toContain('LIVE • eur3');
+    expect(navHtml).toContain('Live Library');
+    expect(navHtml).toContain('>LIVE<');
+    expect(navHtml).not.toContain('eur3');
     expect(navHtml).toContain('ONLINE');
     expect(navHtml).toContain('Admin Access');
 
     const heroHtml = renderToStaticMarkup(<HeroBookGraphic telemetry={MOCK_TELEMETRY} />);
-    expect(heroHtml).toContain('RC522');
-    expect(heroHtml).toContain('WS2812B');
+    expect(heroHtml).toContain('Live Shelf Preview');
+    expect(heroHtml).toContain('SMART READER');
+    expect(heroHtml).toContain('Shelf Guide Lights');
+    expect(heroHtml).not.toContain('RC522');
+    expect(heroHtml).not.toContain('GPIO');
 
     const rackHtml = renderToStaticMarkup(
       <SmartRackVisualizer rackGroups={MOCK_TELEMETRY.rackGroups} />
@@ -338,10 +336,11 @@ describe('UI Components & Pages SSR Smoke Checks', () => {
     expect(rackHtml).toContain('Rack 1');
     expect(rackHtml).toContain('>Shelf 1<');
     expect(rackHtml).toContain('>Shelf 2<');
-    expect(rackHtml).toContain('Slot1');
-    expect(rackHtml).toContain('Simulate Wrong-Shelf Alert');
+    expect(rackHtml).toContain('Spot 1');
+    expect(rackHtml).toContain('Preview Wrong-Spot Alert');
     expect(rackHtml).toContain('data-led-index="0"');
     expect(rackHtml).toContain('data-led-index="14"');
+    expect(rackHtml).not.toContain('book_names');
     expect(rackHtml.indexOf('>Shelf 2<')).toBeLessThan(rackHtml.indexOf('>Shelf 1<'));
 
     const modalHtml = renderToStaticMarkup(
@@ -417,8 +416,9 @@ describe('UI Components & Pages SSR Smoke Checks', () => {
         telemetry={{ ...MOCK_TELEMETRY, hasError: true, publicHasError: false }}
       />
     );
-    expect(publicSafeNavHtml).toContain('LIVE • eur3');
+    expect(publicSafeNavHtml).toContain('>LIVE<');
     expect(publicSafeNavHtml).not.toContain('SYNC ERR');
+    expect(publicSafeNavHtml).not.toContain('OFFLINE');
 
     const adminErrNavHtml = renderToStaticMarkup(
       <Navbar
@@ -547,11 +547,29 @@ describe('UI Components & Pages SSR Smoke Checks', () => {
         onSelectCustomerSection={() => {}}
       />
     );
-    expect(showcaseAlertHtml).toContain('WRONG-SHELF ALARM ACTIVE');
+    expect(showcaseAlertHtml).toContain('Wrong-Spot Alert');
     expect(showcaseAlertHtml).toContain('Physics Fundamentals');
-    expect(showcaseAlertHtml).toContain('Shelf 2');
-    expect(showcaseAlertHtml).toContain('Rack 1');
+    expect(showcaseAlertHtml).toContain('Shelf 2 (Right)');
+    expect(showcaseAlertHtml).toContain('Rack 1 (Bottom)');
     expect(showcaseAlertHtml).toContain('Wrong Spot!');
+    expect(showcaseAlertHtml).not.toContain('BOOK_WRONG_SHELF');
+
+    // Friendly public details drawer hides raw JSON & internal IDs
+    const friendlyDrawerHtml = renderToStaticMarkup(
+      <RawDocDrawer
+        doc={wrongShelfRow}
+        collectionName={COLLECTION_NAMES.LIBRARY_LOGS_UNSUCCESSFUL}
+        maskUidKeys={['studentUID']}
+        friendly
+        onClose={() => {}}
+      />
+    );
+    expect(friendlyDrawerHtml).toContain('Wrong Spot');
+    expect(friendlyDrawerHtml).toContain('Placed in the wrong spot');
+    expect(friendlyDrawerHtml).toContain('Shelf 2 (Right) • Rack 1 (Bottom)');
+    expect(friendlyDrawerHtml).toContain('8D••••6B');
+    expect(friendlyDrawerHtml).not.toContain('Raw Firestore Document JSON');
+    expect(friendlyDrawerHtml).not.toContain('8DC0FA6B');
 
     const adminAlertHtml = renderToStaticMarkup(
       <DeveloperAdminPanel

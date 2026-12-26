@@ -29,191 +29,197 @@ import DataTable from '../components/DataTable.jsx';
 import HeroBookGraphic from '../components/HeroBookGraphic.jsx';
 import RawDocDrawer from '../components/RawDocDrawer.jsx';
 import SmartRackVisualizer from '../components/SmartRackVisualizer.jsx';
-import { COLLECTION_COLUMNS, COLLECTION_NAMES } from '../core/schemas.js';
+import { COLLECTION_NAMES } from '../core/schemas.js';
+import {
+  formatLocationSummary,
+  formatRackLabel,
+  formatShelfLabel,
+  getFriendlyEventInfo,
+} from '../core/friendlyLabels.js';
 
 const WORKFLOW_STEPS = [
   {
     step: '01',
-    title: 'Student ID Tap',
-    badge: 'S0 → S1',
+    title: 'Tap Your Library Card',
+    badge: 'Quick Check-In',
     detail:
-      'Patron taps a passive MIFARE Classic 1K student card against the 13.56 MHz RC522 SPI reader (3.3V rail). Core 1 authenticates the UID in under 50 ms against NVS ROM ("students") and queues STUDENT_SCAN_SUCCESS.',
-    hardware: 'RC522 (3.3V SPI) • Green LED (GPIO 25)',
+      'Hold your student ID card near the reader. ShelfSense recognizes your card in under a second and turns on the green ready light.',
+    hardware: 'Smart Card Reader • Ready Light',
   },
   {
     step: '02',
-    title: 'Book RFID Scan (18s Window)',
-    badge: 'f(uid) → (S, R, Slot)',
+    title: 'Scan Your Book',
+    badge: '18s Window',
     detail:
-      'Within the 18-second non-blocking session window, patron scans the book tag. Spatial Coordinate Hash resolves (Shelf, Rack) and optional slot (1–3) in NVS ROM ("books").',
-    hardware: 'MIFARE 1K Book Tag • NVS Flash Lookup',
+      'Within 18 seconds, tap the book sticker over the reader. ShelfSense instantly looks up its home shelf, rack, and spot — even without Wi-Fi.',
+    hardware: 'Book Tag • Instant Offline Lookup',
   },
   {
     step: '03',
-    title: 'WS2812B Slot & 16×2 LCD Guidance',
-    badge: '3-LED + Gradient • 0x27',
+    title: 'Follow the Green Light',
+    badge: 'Visual Guide',
     detail:
-      'On the 15-LED rack ([1 margin] [3 Slot1] [2 gap] [3 Slot2] [2 gap] [3 Slot3] [1 margin]), the target 3-LED slot glows solid green with a breathing faint-white distance gradient, while the 16×2 I2C LCD scrolls the full title, coordinates & countdown (13, 10, 8, 5, 4, 3, 2, 1s).',
-    hardware: 'WS2812B 60-LED Strip (GPIO 13) • 16×2 I2C LCD',
+      'The book’s exact spot lights up solid green with soft white lights guiding your eyes toward it, while the screen shows the shelf, rack, and countdown.',
+    hardware: 'Shelf Light Strip • Easy Display Screen',
   },
   {
     step: '04',
-    title: 'Limit-Switch Confirm & Split Sync',
-    badge: 'SW1–16 → FIRESTORE',
+    title: 'Set It Down & Hear the Chime',
+    badge: 'Auto Confirm',
     detail:
-      'Placing the book on its target wired switch (2-in-series C+NO only, never NC; SW1–SW16 cap, active hardware SW1–SW4) logs BOOK_RETURNED to successful. Wrong slots immediately trigger BOOK_WRONG_SHELF (WRONG_SHELF_PLACED) with buzzer + red LED + blinking red strip & green target until fixed; 18s timeouts log BOOK_NOT_RETURNED to unsuccessful.',
-    hardware: 'Limit Switches (C+NO Series) • Buzzer (GPIO 27) • Core 0 Sync',
+      'Built-in shelf sensors confirm your book is placed back properly and save the update live. If it lands in the wrong spot, a gentle buzzer and blinking red light guide you to the glowing green spot.',
+    hardware: 'Shelf Sensors • Sound & Light Alerts',
   },
 ];
 
 const CAPABILITIES = [
   {
     icon: HardDrive,
-    title: 'Sub-50ms Offline NVS Cache',
-    tag: '20-Record Buffer',
+    title: 'Works Even Without Wi-Fi',
+    tag: 'Always Ready',
     description:
-      'Stores student rosters ("students"), book catalogs ("books"), switch pin configs ("switches"), and 20 off_logs in ESP32 NVS Flash so circulation never stalls offline.',
+      'Keeps member cards, the book catalogue, and recent activity saved right on the shelf so check-ins stay fast (< 50 ms) during internet outages.',
     accent: 'cyan',
   },
   {
     icon: Sparkles,
-    title: '60-LED WS2812B Slot Gradient',
-    tag: '3-LED Target + White',
+    title: 'Clear Shelf Light Guidance',
+    tag: 'Spot Lit Green',
     description:
-      'Four 15-LED racks (GPIO 13 on 38-pin / GPIO 2 on 30-pin) follow [1 margin] [3 Slot1] [2 gap] [3 Slot2] [2 gap] [3 Slot3] [1 margin]: target 3 LEDs solid green + breathing faint-white distance gradient, or full-strip blinking red + green target on wrong-shelf alert.',
+      'Lights up the exact spot for your book in green with a soft white guide trail leading your eye straight to it — or blinks red if a book lands in the wrong place.',
     accent: 'emerald',
   },
   {
     icon: CheckCircle2,
-    title: '16×2 I2C LCD + 5-Min Auto-Dim',
-    tag: 'Strictly Patron UI',
+    title: 'Friendly Display Screen',
+    tag: 'Easy to Read',
     description:
-      'Dedicated 16×2 PCF8574 LCD (SDA 21, SCL 22) scrolls long book titles, coordinates, and countdown (13, 10, 8, 5, 4, 3, 2, 1s), or displays "Book Placed In / Wrong Spot!" during live wrong-shelf alarms.',
+      'Scrolls the full book title, shelf location, and countdown right on the shelf screen, dims automatically when idle, and shows a clear alert if a book is misplaced.',
     accent: 'cyan',
   },
   {
     icon: Cpu,
-    title: 'Dual-Core FreeRTOS Multiprocessing',
-    tag: '15s / 30s Auto-Sync',
+    title: 'Smooth Dual-Task Speed',
+    tag: 'Zero Waiting',
     description:
-      'Core 1 (Priority 3) runs zero-latency RC522 polling, limit-switch debouncing & LCD UI; Core 0 (Priority 1) auto-syncs student_names every 15s, book_names & switches_connection on odd cycles (30s), and flushes offline logs — plus CLI time now (replaces removed automatic 30s clock broadcast) & nvs update.',
+      'One side handles instant card taps, lights, and screen prompts while the other quietly updates the online website every 15–30 seconds in the background.',
     accent: 'indigo',
   },
   {
     icon: ShieldAlert,
-    title: 'Wrong-Shelf & Return Alerts',
-    tag: '3-Stream Audit',
+    title: 'Instant Wrong-Spot Alerts',
+    tag: 'Live Protection',
     description:
-      'Routes verified returns (BOOK_RETURNED) to successful, immediate wrong-slot alerts (BOOK_WRONG_SHELF / WRONG_SHELF_PLACED) & 18s timeouts (BOOK_NOT_RETURNED) to unsuccessful, and WRONG_TAG_ORDER, suspended cards, or SECURITY_ALERT alarms to anonymous.',
+      'Alerts students and librarians immediately when a book is placed in the wrong spot, left unreturned, or scanned with a paused card.',
     accent: 'amber',
   },
   {
     icon: Zap,
-    title: 'Set-Difference Flash Wear Levelling',
-    tag: 'Δ Diff-Only NVS',
+    title: 'Built to Last Years',
+    tag: 'Smart Updates',
     description:
-      'Computes symmetric set difference Δ between Firestore and NVS ROM every 15s (students) / odd 30s cycles (books & switches), post-round, and via CLI nvs update so only changed keys trigger Flash writes.',
+      'Updates only the records that actually changed, keeping memory healthy and reliable through years of busy school-day borrowing.',
     accent: 'emerald',
   },
 ];
 
 const HARDWARE_SPECS = [
   {
-    name: 'ESP32 DevKit V1',
-    role: 'Dual-Core Microcontroller',
-    spec: 'Xtensa LX6 @ 240 MHz • FreeRTOS AMP (Core 1 UI/RFID • Core 0 Cloud Sync) • LAN Dashboard :8080',
-    rail: '5V VIN / 3.3V Logic',
+    name: 'Smart Shelf Brain',
+    role: 'Main Controller',
+    spec: 'Coordinates card scans, shelf lights, sensors, sounds, and automatic online updates smoothly in the background.',
+    rail: 'Low Power',
   },
   {
-    name: 'RC522 (MFRC522) Reader',
-    role: '13.56 MHz RFID SPI',
-    spec: 'VSPI (SCK=18, MISO=19, MOSI=23, SS=5, RST=4) • Passive MIFARE Classic 1K Cards & Book Tags',
-    rail: 'Strictly 3.3V Rail',
+    name: 'Tap Card Reader',
+    role: 'Fast Contactless Scan',
+    spec: 'Reads student ID cards and simple book stickers with a quick tap — no barcode aiming or typing needed.',
+    rail: 'Safe & Simple',
   },
   {
-    name: '16×2 I2C LCD Display',
-    role: 'Patron Guidance Screen',
-    spec: 'PCF8574 I2C Backpack (SDA=GPIO 21, SCL=GPIO 22, 0x27/0x3F) • Adaptive Title Scroll & 5-Min Dim',
-    rail: '5V / VIN Rail',
+    name: 'Shelf Display Screen',
+    role: 'Step-by-Step Prompts',
+    spec: 'Shows the book name, shelf & rack directions, and countdown in plain text while dimming gently when idle.',
+    rail: 'Auto-Dim',
   },
   {
-    name: '60-LED WS2812B Strip',
-    role: '4×15-LED Slot Gradient',
-    spec: 'DIN=GPIO 13 (38-pin active) / GPIO 2 (30-pin) • 15-LED rack layout [1 margin] [3 Slot1] [2 gap] [3 Slot2] [2 gap] [3 Slot3] [1 margin] • Green 3-LED target + breathing faint-white gradient; blinking red + green target on wrong-shelf alert',
-    rail: 'External 5V / MB102',
+    name: 'Color Guide Lights',
+    role: 'Exact Spot Lighting',
+    spec: 'Lights the target spot solid green with soft white guide lights, and flashes red with the green target if a book is put back in the wrong spot.',
+    rail: 'Eye-Friendly Glow',
   },
   {
-    name: 'Limit Switches (SW1–SW16)',
-    role: 'Physical Return Sensors',
-    spec: 'MAX_LIMIT_SWITCHES=16 (active hardware SW1–SW4 on GPIO 32, 33, 14, 16; 2-in-series C+NO only, never NC) • 2-pass .h baseline + Firestore override • GPIO 34–39 force ext 10kΩ INPUT',
-    rail: '3.3V Pull-Up / Ext 10kΩ',
+    name: 'Shelf Placement Sensors',
+    role: 'Return Confirmation',
+    spec: 'Automatically feel when a book is placed down so the shelf knows immediately whether it landed in the right spot or the wrong one.',
+    rail: 'Instant Check',
   },
   {
-    name: 'Status LEDs & Active Buzzer',
+    name: 'Status Lights & Chime',
     role: 'Audio-Visual Feedback',
-    spec: 'Green LED (GPIO 25), Red LED (GPIO 26) via 220Ω resistors & Active Piezo Buzzer (GPIO 27) for chirps & 2s alarms',
-    rail: '3.3V GPIO (220Ω)',
+    spec: 'A soft green light and friendly chime confirm success; a red light and buzzer gently remind students to fix a wrong placement.',
+    rail: 'Accessible',
   },
 ];
 
 const FAQ_ITEMS = [
   {
-    q: 'How does ShelfSense verify whether a scanned book was actually placed on the shelf?',
-    a: 'After an authenticated patron scans a book tag, Core 1 lights the target 3-LED slot in solid green with a breathing faint-white distance gradient across the 15-LED rack ([1 margin] [3 Slot1] [2 gap] [3 Slot2] [2 gap] [3 Slot3] [1 margin]), scrolls the countdown (13, 10, 8, 5, 4, 3, 2, 1s) on the 16×2 I2C LCD, and monitors wired C+NO limit switches (SW1–SW16 cap; active hardware SW1–SW4). Correct placement logs BOOK_RETURNED to successful; placing on the wrong slot immediately logs BOOK_WRONG_SHELF (WRONG_SHELF_PLACED) to unsuccessful while sounding the buzzer + red LED + blinking red strip with green target until fixed; missing the 18s window logs BOOK_NOT_RETURNED to unsuccessful.',
+    q: 'How does ShelfSense know if a book was put back in the right spot?',
+    a: 'When you scan a book, its exact spot lights up green with soft white guide lights and the screen shows where it belongs. Built-in shelf sensors confirm the return right away. If it is set down in the wrong spot, a gentle buzzer and blinking red light guide you back to the glowing green spot.',
   },
   {
-    q: 'What happens if the school library loses Wi-Fi connectivity?',
-    a: 'Core 1 never waits on network I/O. It verifies student cards and book coordinates in under 50 ms using ESP32 Non-Volatile Storage (NVS Flash) and appends transactions into a 20-record circular off_logs buffer. A Local LAN Web Dashboard on port 8080 also stays reachable on the local network, and Core 0 automatically flushes off_logs to Cloud Firestore when Wi-Fi returns.',
+    q: 'What happens if the library Wi-Fi stops working?',
+    a: 'ShelfSense keeps working normally without slowing down. It verifies cards and finds shelf spots in under 50 ms using its built-in memory, saves recent activity safely, and syncs everything back online once Wi-Fi returns.',
   },
   {
-    q: 'Why is the RC522 strictly powered on the 3.3V rail?',
-    a: 'The MFRC522 RFID transceiver IC has a strict 3.3V maximum supply rating (5V will damage the chip). Powering it from 3.3V matches the ESP32 VSPI GPIO levels directly.',
+    q: 'Is it easy for young students to use?',
+    a: 'Yes! Students only need two quick taps — their library card first, then the book sticker. Glowing lights, a clear screen, and simple sounds make returning books effortless for Grade 1–12 students.',
   },
   {
-    q: 'How does Symmetric Set-Difference Sync protect the ESP32 Flash memory?',
-    a: 'Instead of rewriting the entire catalog on every sync cycle, Core 0 computes Δ = (C \\ R) ∪ (R \\ C) ∪ {x ∈ C ∩ R | state_C(x) ≠ state_R(x)} on 15s auto-sync cycles (student_names every 15s; book_names & switches_connection on odd cycles / 30s) or via the manual CLI command nvs update, writing only changed records to NVS Flash. On-demand clock sync is triggered with CLI command time now (replacing the removed automatic 30s clock broadcast).',
+    q: 'How does ShelfSense stay fast and reliable over years of daily use?',
+    a: 'Instead of rewriting the whole library list over and over, ShelfSense only saves changes whenever a book, member card, or shelf spot is updated. That protects its memory and keeps background syncing quick and lightweight.',
   },
   {
-    q: 'Can public visitors modify books, students, or logs from this portal?',
-    a: 'No. The public Customer Showcase is strictly read-only with zero write, edit, or delete controls rendered in the interface, and patron card UIDs are masked for privacy. Full CRUD management is gated behind the local passcode-protected Developer Admin Panel.',
+    q: 'Can visitors accidentally change or delete library records here?',
+    a: 'No. This public website is strictly view-only so anyone can browse books and shelf status safely. Student card numbers are kept private, and editing is protected behind the staff Admin Access passcode.',
   },
 ];
 
 const PROBLEM_POINTS = [
   {
     title: 'Misplaced Books Become "Lost"',
-    desc: 'Even one book returned to the wrong rack becomes invisible to students until librarians conduct tedious manual shelf sweeps.',
+    desc: 'Even one book returned to the wrong rack becomes hard to find until staff spend hours checking shelves by hand.',
   },
   {
     title: 'Slow Manual Lookups',
-    desc: 'Students waste 10–15 minutes scanning spines row by row, while paper registers offer zero real-time availability.',
+    desc: 'Students waste 10–15 minutes scanning spines row by row, while paper registers cannot show live availability.',
   },
   {
     title: 'Wi-Fi Outages Stall Circulation',
-    desc: 'Cloud-only library software freezes whenever school Wi-Fi drops, interrupting check-ins and dropping transaction logs.',
+    desc: 'Online-only library software stops working whenever school Wi-Fi drops, interrupting returns and losing records.',
   },
   {
-    title: 'Prohibitive Commercial Costs',
-    desc: 'Enterprise RFID library gates cost ₹50,000+ yet still fail to visually pinpoint the exact shelf for returning a book.',
+    title: 'High Commercial System Costs',
+    desc: 'Commercial smart-gate systems are expensive yet still fail to visually light up the exact shelf spot for a book.',
   },
 ];
 
 const SOLUTION_POINTS = [
   {
-    title: 'Instant LED Shelf Pinpointing',
-    desc: 'Scanning a book immediately illuminates its exact 15-LED WS2812B shelf zone (GPIO 13) and displays Shelf & Rack on the 16×2 LCD.',
+    title: 'Instant Light-Up Spot Finding',
+    desc: 'Scanning a book lights up its exact spot in green on the shelf and clearly shows the shelf and rack on the screen.',
   },
   {
-    title: '2-Second Patron Workflow',
-    desc: 'Student ID tap + Book RFID scan resolves coordinates in under 50 ms, making self-service check-ins intuitive for Grade 1–12 students.',
+    title: 'Simple Two-Tap Flow',
+    desc: 'Tap your ID card, tap the book — done in seconds with clear cues any Grade 1–12 student can follow.',
   },
   {
-    title: 'Offline-First NVS Memory',
-    desc: 'Caches student rosters, book maps, and 20 offline logs directly on ESP32 Flash, automatically syncing to Cloud Firestore once Wi-Fi returns.',
+    title: 'Always-On Offline Memory',
+    desc: 'Keeps working during internet dropouts and automatically updates the online dashboard once Wi-Fi reconnects.',
   },
   {
-    title: 'School-Friendly Modular Build',
-    desc: 'Built with an accessible ESP32, 3.3V RC522 reader, and passive ₹10–15 MIFARE stickers—deployable across school libraries at a fraction of commercial cost.',
+    title: 'School-Friendly Modular Design',
+    desc: 'Uses affordable, easily available parts and low-cost book stickers so schools can scale it across reading rooms.',
   },
 ];
 
@@ -223,58 +229,58 @@ const IMPACT_AUDIENCES = [
     role: 'For Students',
     title: 'Independent, Stress-Free Discovery',
     points: [
-      'Check live shelf availability from any phone or kiosk before walking to the rack',
-      'Follow glowing shelf LEDs and clear LCD prompts to find or return books in seconds',
-      'Audio chirp + green LED give instant confirmation with zero guesswork',
+      'Check live shelf availability from any phone or screen before walking over',
+      'Follow glowing green shelf lights and clear screen prompts in seconds',
+      'Gentle chime and green light give instant peace of mind',
     ],
   },
   {
     icon: Users,
     role: 'For Librarians & Staff',
-    title: 'Zero Manual Shelf-Sweeps',
+    title: 'Less Manual Shelf-Checking',
     points: [
-      'Real-time Cloud Firestore dashboard tracks every scan, patron, and shelf coordinate',
-      'Instant SECURITY_ALERT & SESSION_TIMEOUT flags catch invalid cards or walk-aways',
-      'Manage books, suspend cards, and export CSV/JSON audit reports in one click',
+      'See every book, return, and wrong-spot alert live in one simple view',
+      'Get alerted right away for paused cards, wrong spots, or missed returns',
+      'Update books and members effortlessly from the protected Admin Panel',
     ],
   },
   {
     icon: Award,
     role: 'For Schools & UN SDG 4',
-    title: 'Scalable Learning Infrastructure',
+    title: 'Modern Learning Spaces',
     points: [
-      'Directly advances UN SDG Target 4.A: inclusive, modern, effective school facilities',
-      'Local LAN Dashboard (:8080) continues monitoring hardware even with zero internet',
-      'Minimal Flash wear via Set-Difference Sync ensures years of reliable daily use',
+      'Supports UN SDG Target 4.A: inclusive, modern, effective school facilities',
+      'Stays dependable even when campus internet is slow or offline',
+      'Lightweight updates keep the hardware running reliably year after year',
     ],
   },
 ];
 
 const ADVANTAGES_LIST = [
-  'Sub-50 ms offline verification via ESP32 NVS Flash — zero cloud latency during scans',
-  'Visual + audio accessibility: 60-LED strip zones, scrolling 16×2 LCD, status LEDs & buzzer',
-  'Dual connectivity: real-time Cloud Firestore sync plus Local LAN Dashboard on port 8080',
-  '20-record offline circular buffer (off_logs) prevents data loss during Wi-Fi outages',
-  'Automated security alerts (2s alarm) for suspended or unrecognized RFID cards',
-  'Captive Portal provisioning ("ShelfSense-Setup") lets staff update Wi-Fi without reflashing code',
+  'Instant response (< 50 ms) even with zero internet connection',
+  'Clear visual and sound cues: glowing shelf lights, readable screen, and friendly chimes',
+  'Live online view for students & librarians to check books anytime',
+  'Built-in memory prevents lost logs during Wi-Fi outages',
+  'Immediate wrong-spot, paused-card, and unreturned alerts keep shelves tidy',
+  'Easy Wi-Fi setup right from a phone or laptop when moving the shelf',
 ];
 
 const LIMITATIONS_LIST = [
   {
-    issue: 'Short RFID Read Range (2–5 cm)',
-    mitigation: 'Mitigated by an angled ergonomic scan pad and an 18-second guided book-scan window.',
+    issue: 'Short Tap Range (2–5 cm)',
+    mitigation: 'Handled with an easy angled scan pad and a comfortable 18-second timer to place your book.',
   },
   {
-    issue: 'Switch Pin Constraints & Series Wiring',
-    mitigation: 'Input-only GPIOs 34–39 force external 10kΩ 3.3V pull-ups (INPUT) and GPIO 12 stays INPUT_PULLUP; 2-pass resolution falls back to safe .h pins if Firestore entries are missing, unsafe, or duplicated. Syncs from switches_connection every odd 15s cycle (30s) + boot + CLI uptsw / nvs update.',
+    issue: 'Physical Shelf Wiring',
+    mitigation: 'Smart automatic checks keep each shelf sensor working safely and let staff update spots directly from the Admin Panel.',
   },
   {
-    issue: 'Initial Book Tagging Effort',
-    mitigation: 'Bulk-registerable via the Developer Admin Panel and instant "uptb" cloud-to-ROM sync.',
+    issue: 'Initial Book Sticker Setup',
+    mitigation: 'Librarians can register and organize books quickly in the Admin Panel with automatic shelf syncing.',
   },
   {
-    issue: '2.4 GHz Wi-Fi Radio Requirement',
-    mitigation: 'Core circulation operates 100% offline in NVS Flash; syncs automatically whenever 2.4 GHz Wi-Fi is available.',
+    issue: '2.4 GHz Wi-Fi Support',
+    mitigation: 'Daily borrowing works 100% offline; online updates catch up automatically whenever Wi-Fi is available.',
   },
 ];
 
@@ -282,23 +288,47 @@ const WHERE_USED_PLACES = [
   {
     title: 'K–12 School Libraries',
     tag: 'Primary Use Case',
-    desc: 'Helps young students locate and return storybooks & textbooks independently while eliminating manual shelf audits for teachers.',
+    desc: 'Helps young students locate and return storybooks & textbooks independently while saving teachers hours of shelf sorting.',
   },
   {
     title: 'College & University Study Halls',
     tag: 'High Turnover',
-    desc: 'Handles high daily borrowing volumes with < 50 ms offline lookup and live online availability before students even enter the aisle.',
+    desc: 'Handles busy daily borrowing with instant lookup and live availability before students even walk into the aisle.',
   },
   {
     title: 'Public & Community Libraries',
-    tag: 'Low-Cost Scale',
-    desc: 'Replaces ₹50,000+ commercial RFID gates with an affordable ESP32 + MIFARE build deployable in rural and municipal reading rooms.',
+    tag: 'Affordable Scale',
+    desc: 'Offers an approachable, budget-friendly smart shelf built for neighborhood and rural reading rooms.',
   },
   {
-    title: 'Coaching & Lab Reference Archives',
-    tag: 'Strict Tracking',
-    desc: 'Logs every patron UID, book coordinate, and walk-away timeout in Cloud Firestore so rare reference manuals never go missing.',
+    title: 'Coaching & Lab Reference Rooms',
+    tag: 'Reliable Tracking',
+    desc: 'Keeps a clear record of every return, shelf spot, and missed drop-off so important reference books stay accounted for.',
   },
+];
+
+const PUBLIC_BOOK_COLUMNS = [
+  { key: 'name', label: 'Book Title', type: 'string', sortable: true, defaultVisible: true },
+  { key: 'shelf', label: 'Shelf', type: 'number', sortable: true, defaultVisible: true },
+  { key: 'rack', label: 'Rack', type: 'number', sortable: true, defaultVisible: true },
+  { key: 'slot', label: 'Spot', type: 'slot', sortable: true, defaultVisible: true },
+  { key: 'active', label: 'Status', type: 'boolean', sortable: true, defaultVisible: true },
+];
+
+const PUBLIC_STUDENT_COLUMNS = [
+  { key: 'name', label: 'Name', type: 'string', sortable: true, defaultVisible: true },
+  { key: 'id', label: 'Card (Private)', type: 'uid', sortable: true, defaultVisible: true },
+  { key: 'active', label: 'Status', type: 'boolean', sortable: true, defaultVisible: true },
+];
+
+const PUBLIC_ACTIVITY_COLUMNS = [
+  { key: 'timestamp', label: 'Time', type: 'timestamp', sortable: true, defaultVisible: true },
+  { key: 'eventType', label: 'Update', type: 'friendlyEvent', sortable: true, defaultVisible: true },
+  { key: 'bookTitle', label: 'Book', type: 'string', sortable: true, defaultVisible: true },
+  { key: 'studentName', label: 'Student', type: 'string', sortable: true, defaultVisible: true },
+  { key: 'shelf', label: 'Shelf', type: 'number', sortable: true, defaultVisible: true },
+  { key: 'rack', label: 'Rack', type: 'number', sortable: true, defaultVisible: true },
+  { key: 'statusNote', label: 'Note', type: 'string', sortable: true, defaultVisible: true },
 ];
 
 export default function CustomerShowcase({
@@ -388,22 +418,22 @@ export default function CustomerShowcase({
   const tabOptions = [
     {
       id: COLLECTION_NAMES.BOOKS,
-      label: 'Books Catalogue',
+      label: 'Books',
       count: books.length,
     },
     {
       id: COLLECTION_NAMES.LIBRARY_LOGS_SUCCESSFUL,
-      label: 'Successful Returns',
+      label: 'Returned',
       count: successfulLogs.length,
     },
     {
       id: COLLECTION_NAMES.LIBRARY_LOGS_UNSUCCESSFUL,
-      label: 'Not Returned / Wrong Slot',
+      label: 'Needs Attention',
       count: unsuccessfulLogs.length,
     },
     {
       id: COLLECTION_NAMES.LIBRARY_LOGS_ANONYMOUS,
-      label: 'Alerts & Errors',
+      label: 'Other Alerts',
       count: anonymousLogs.length,
     },
     {
@@ -413,7 +443,7 @@ export default function CustomerShowcase({
     },
     {
       id: COLLECTION_NAMES.STUDENTS,
-      label: 'Authorized Patrons',
+      label: 'Members',
       count: students.length,
     },
   ];
@@ -422,7 +452,7 @@ export default function CustomerShowcase({
     if (activeTab === COLLECTION_NAMES.BOOKS) {
       return {
         rows: books,
-        columns: COLLECTION_COLUMNS[COLLECTION_NAMES.BOOKS],
+        columns: PUBLIC_BOOK_COLUMNS,
         loading: collections[COLLECTION_NAMES.BOOKS]?.loading,
         maskUidKeys: [],
         defaultSort: [{ key: 'rack', direction: 'asc' }],
@@ -436,7 +466,7 @@ export default function CustomerShowcase({
     if (isLogTab) {
       return {
         rows: collections[activeTab]?.data || [],
-        columns: COLLECTION_COLUMNS[activeTab],
+        columns: PUBLIC_ACTIVITY_COLUMNS,
         loading: collections[activeTab]?.loading,
         maskUidKeys: ['studentUID'],
         defaultSort: [{ key: 'timestamp', direction: 'desc' }],
@@ -444,7 +474,7 @@ export default function CustomerShowcase({
     }
     return {
       rows: students,
-      columns: COLLECTION_COLUMNS[COLLECTION_NAMES.STUDENTS],
+      columns: PUBLIC_STUDENT_COLUMNS,
       loading: collections[COLLECTION_NAMES.STUDENTS]?.loading,
       maskUidKeys: ['id'],
       defaultSort: [{ key: 'name', direction: 'asc' }],
@@ -465,42 +495,28 @@ export default function CustomerShowcase({
           </span>
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full bg-rose-500/80 px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-white">
-                WRONG-SHELF ALARM ACTIVE
+              <span className="rounded-full bg-rose-500/80 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
+                Wrong-Spot Alert
               </span>
-              <span className="font-mono text-[11px] text-rose-200">
-                Buzzer + Red LED + Blinking Red Strip
+              <span className="text-xs text-rose-200 font-medium">
+                Buzzer &amp; blinking red light active
               </span>
             </div>
             <p className="text-sm sm:text-base font-bold text-white">
-              &ldquo;{wrongShelfAlert.bookTitle || wrongShelfAlert.bookUID || 'Your scanned book'}&rdquo; was placed on the wrong slot!
+              &ldquo;{wrongShelfAlert.bookTitle || 'Your scanned book'}&rdquo; was placed in the wrong spot!
             </p>
             <p className="text-xs sm:text-sm text-rose-100">
               Please move it to{' '}
-              <strong className="font-mono text-emerald-200">
-                Shelf {wrongShelfAlert.shelf ?? '—'} (
-                {Number(wrongShelfAlert.shelf) === 1
-                  ? 'Left'
-                  : Number(wrongShelfAlert.shelf) === 2
-                  ? 'Right'
-                  : `Bay ${wrongShelfAlert.shelf ?? '—'}`}
-                ) • Rack {wrongShelfAlert.rack ?? '—'} (
-                {Number(wrongShelfAlert.rack) === 1
-                  ? 'Bottom'
-                  : Number(wrongShelfAlert.rack) === 2
-                  ? 'Top'
-                  : `Row ${wrongShelfAlert.rack ?? '—'}`}
-                )
-              </strong>{' '}
-              where the 3 target LEDs are glowing solid green to silence the alarm.
+              <strong className="text-emerald-200">
+                {formatShelfLabel(wrongShelfAlert.shelf)} • {formatRackLabel(wrongShelfAlert.rack)}
+              </strong>
+              , where the lights are glowing green, to turn off the alert.
             </p>
-            {(wrongShelfAlert.studentName || wrongShelfAlert.switchInfo || wrongShelfAlert.timestamp) && (
-              <p className="font-mono text-[11px] text-rose-200/90">
-                {wrongShelfAlert.studentName ? `Patron: ${wrongShelfAlert.studentName}` : ''}
-                {wrongShelfAlert.switchInfo && wrongShelfAlert.switchInfo !== 'None'
-                  ? ` • ${wrongShelfAlert.switchInfo}`
-                  : ''}
-                {wrongShelfAlert.timestamp ? ` • ${wrongShelfAlert.timestamp}` : ''}
+            {(wrongShelfAlert.studentName || wrongShelfAlert.timestamp) && (
+              <p className="text-xs text-rose-200/90">
+                {wrongShelfAlert.studentName ? `Student: ${wrongShelfAlert.studentName}` : ''}
+                {wrongShelfAlert.studentName && wrongShelfAlert.timestamp ? ' • ' : ''}
+                {wrongShelfAlert.timestamp || ''}
               </p>
             )}
           </div>
@@ -513,7 +529,7 @@ export default function CustomerShowcase({
           }}
           className="shrink-0 self-start md:self-center rounded-full bg-rose-500/80 hover:bg-rose-500 px-4 py-2 text-xs font-semibold text-white transition-colors"
         >
-          View Live Alert Log
+          See Activity
         </button>
       </div>
     </div>
@@ -562,8 +578,8 @@ export default function CustomerShowcase({
             <div className="lg:col-span-6 space-y-6">
               <div className="inline-flex items-center gap-2 rounded-full bg-cyan-400/10 border border-cyan-300/30 px-3.5 py-1.5">
                 <span className="h-2 w-2 rounded-full bg-[#00f0ff] animate-pulse" />
-                <span className="font-mono text-[11px] font-semibold uppercase tracking-widest text-cyan-300">
-                  REAL-TIME SMART LIBRARY AUTOMATION
+                <span className="text-[11px] font-semibold uppercase tracking-widest text-cyan-300">
+                  Smart Library Guidance
                 </span>
               </div>
 
@@ -575,10 +591,10 @@ export default function CustomerShowcase({
               </h1>
 
               <p className="text-base sm:text-lg text-slate-300 leading-relaxed max-w-xl">
-                Students waste valuable study time hunting for misplaced books while librarians lose
-                hours auditing shelves manually. <strong className="text-white font-semibold">ShelfSense</strong>{' '}
-                pairs 13.56 MHz RFID cards, glowing WS2812B shelf LEDs, and offline-first ESP32
-                memory with live Cloud Firestore streaming—so every book stays found, even when Wi-Fi drops.
+                Students lose valuable study time hunting for misplaced books while librarians spend
+                hours checking shelves by hand. <strong className="text-white font-semibold">ShelfSense</strong>{' '}
+                lights up the exact spot for every book using simple tap cards, glowing shelf lights,
+                and a live online catalogue — so every book stays found, even when Wi-Fi drops.
               </p>
 
               <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -587,7 +603,7 @@ export default function CustomerShowcase({
                   onClick={() => onSelectCustomerSection && onSelectCustomerSection('tech')}
                   className="inline-flex items-center gap-2 rounded-full px-6 py-3 text-sm font-semibold text-slate-950 bg-gradient-to-r from-[#00f0ff] to-[#34d399] hover:brightness-110 active:scale-[0.98] transition-all shadow-cyan-pulse"
                 >
-                  <span>Explore Tech &amp; Live Data</span>
+                  <span>Explore Live Library</span>
                   <ArrowRight className="h-4 w-4" />
                 </button>
 
@@ -613,76 +629,76 @@ export default function CustomerShowcase({
               </div>
             </div>
 
-            {/* Hero Right Animated RFID & Smart Rack Visual */}
+            {/* Hero Right Animated Smart Shelf Preview */}
             <div className="lg:col-span-6">
               <HeroBookGraphic telemetry={telemetry} />
             </div>
           </div>
 
-          {/* 5-KPI Telemetry Strip */}
+          {/* 5-Card Live Summary Strip */}
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
             <div className="liquid-glass liquid-glass-interactive rounded-2xl p-4 sm:p-5">
               <div className="flex items-center justify-between text-xs text-slate-400">
-                <span>Registered Books</span>
+                <span>Books in Library</span>
                 <BookOpen className="h-4 w-4 text-cyan-300" />
               </div>
               <div className="mt-2 font-mono text-2xl sm:text-3xl font-bold text-white">
                 {telemetry.isLoading ? '—' : telemetry.totalBooks}
               </div>
-              <p className="mt-1 font-mono text-[10px] text-cyan-300/80">
-                LIVE • book_names
+              <p className="mt-1 text-[11px] text-cyan-300/80">
+                Updated live
               </p>
             </div>
 
             <div className="liquid-glass liquid-glass-interactive rounded-2xl p-4 sm:p-5">
               <div className="flex items-center justify-between text-xs text-slate-400">
-                <span>Active Available</span>
+                <span>Available Now</span>
                 <CheckCircle2 className="h-4 w-4 text-emerald-300" />
               </div>
               <div className="mt-2 font-mono text-2xl sm:text-3xl font-bold text-emerald-300">
                 {telemetry.isLoading ? '—' : telemetry.activeBooks}
               </div>
-              <p className="mt-1 font-mono text-[10px] text-slate-400">
-                {telemetry.unavailableBooks} currently unavailable
+              <p className="mt-1 text-[11px] text-slate-400">
+                {telemetry.unavailableBooks} unavailable right now
               </p>
             </div>
 
             <div className="liquid-glass liquid-glass-interactive rounded-2xl p-4 sm:p-5">
               <div className="flex items-center justify-between text-xs text-slate-400">
-                <span>Verified Patrons</span>
+                <span>Library Members</span>
                 <Users className="h-4 w-4 text-cyan-300" />
               </div>
               <div className="mt-2 font-mono text-2xl sm:text-3xl font-bold text-white">
                 {telemetry.isLoading ? '—' : telemetry.totalStudents}
               </div>
-              <p className="mt-1 font-mono text-[10px] text-emerald-300/85">
+              <p className="mt-1 text-[11px] text-emerald-300/85">
                 {telemetry.activeStudents} active cards
               </p>
             </div>
 
             <div className="liquid-glass liquid-glass-interactive rounded-2xl p-4 sm:p-5">
               <div className="flex items-center justify-between text-xs text-slate-400">
-                <span>Offline NVS Lookup</span>
+                <span>Response Speed</span>
                 <WifiOff className="h-4 w-4 text-sky-300" />
               </div>
               <div className="mt-2 font-mono text-2xl sm:text-3xl font-bold text-cyan-200">
                 &lt; 50 ms
               </div>
-              <p className="mt-1 font-mono text-[10px] text-slate-400">
-                20-record off_logs cache
+              <p className="mt-1 text-[11px] text-slate-400">
+                Works offline too
               </p>
             </div>
 
             <div className="col-span-2 sm:col-span-1 liquid-glass liquid-glass-interactive rounded-2xl p-4 sm:p-5">
               <div className="flex items-center justify-between text-xs text-slate-400">
-                <span>UN Mission Align</span>
+                <span>Global Goal</span>
                 <GraduationCap className="h-4 w-4 text-emerald-300" />
               </div>
               <div className="mt-2 font-mono text-2xl sm:text-3xl font-bold text-emerald-300">
                 SDG 4
               </div>
-              <p className="mt-1 font-mono text-[10px] text-slate-400">
-                Quality Education • 4.A
+              <p className="mt-1 text-[11px] text-slate-400">
+                Quality Education
               </p>
             </div>
           </div>
@@ -706,24 +722,24 @@ export default function CustomerShowcase({
           aria-hidden="true"
           className="pointer-events-none absolute top-10 left-0 whitespace-nowrap font-mono font-black text-[4.5rem] sm:text-[7rem] tracking-tighter text-white/[0.025] select-none parallax-watermark"
         >
-          SHELFSENSE // 13.56 MHz // WS2812B 4-ZONE GUIDANCE // ESP32 FREERTOS
+          SHELFSENSE // SMART LIBRARY // INSTANT SHELF GUIDANCE
         </div>
 
         <div className="relative mx-auto max-w-7xl space-y-16">
-          {/* Exhibition Pitch Summary & Real-World Problem vs. Solution */}
+          {/* Problem vs. Solution */}
           <div id="problem-solution" className="reveal-on-scroll space-y-10 scroll-mt-24">
             <div className="max-w-3xl space-y-3">
-              <div className="inline-flex items-center gap-2 font-mono text-xs font-semibold uppercase tracking-widest text-cyan-300">
+              <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-cyan-300">
                 <Lightbulb className="h-4 w-4" />
-                <span>Exhibition Pitch • Problem &amp; Solution</span>
+                <span>Problem &amp; Solution</span>
               </div>
               <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-white">
                 Why School Libraries Need ShelfSense
               </h2>
               <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-                A misplaced book is effectively a lost book. Traditional library setups rely on manual
-                lookups or expensive commercial gates that detect errors hours too late. ShelfSense
-                bridges physical shelves and cloud telemetry at school-friendly cost.
+                A misplaced book is effectively a lost book. Traditional setups rely on slow manual
+                searches or costly systems that only spot mistakes hours too late. ShelfSense connects
+                physical bookshelves and live updates at a school-friendly cost.
               </p>
             </div>
 
@@ -830,92 +846,89 @@ export default function CustomerShowcase({
             </div>
           </div>
 
-          {/* Asymmetric 4-Step Operational Flow & Key Metrics */}
+          {/* Asymmetric 4-Step Flow & Key Highlights */}
           <div id="how-it-works" className="reveal-on-scroll grid grid-cols-1 lg:grid-cols-12 gap-8 items-start scroll-mt-24">
             <div className="lg:col-span-5 space-y-4">
-              <p className="font-mono text-xs font-semibold uppercase tracking-widest text-cyan-300">
-                • HOW IT HELPS IN PRACTICE
+              <p className="text-xs font-semibold uppercase tracking-widest text-cyan-300">
+                How It Works
               </p>
               <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-white">
-                Instant Visual Guidance &amp; Real-Time Accountability
+                Clear Light Guidance &amp; Easy Returns
               </h2>
               <p className="text-slate-300 leading-relaxed text-sm sm:text-base">
-                <span className="text-white font-medium">ShelfSense</span> removes guesswork at
-                the exact moment a book is checked in or returned: scanning the book immediately lights
-                up its exact 15-LED shelf zone (<code className="font-mono text-cyan-300">GPIO 13</code>),
-                scrolls the title &amp; coordinates on the <code className="font-mono text-cyan-300">16×2 I2C LCD</code>,
-                and logs every scan to Cloud Firestore.
+                <span className="text-white font-medium">ShelfSense</span> removes guesswork the
+                moment a book is returned: scan the book and its exact spot lights up green, the shelf
+                screen shows where to place it, and the online library updates automatically.
               </p>
 
               <div className="grid grid-cols-2 gap-3 pt-2">
                 <div className="liquid-glass rounded-2xl p-4">
-                  <div className="font-mono text-lg font-bold text-cyan-300">4 Zones</div>
+                  <div className="font-mono text-lg font-bold text-cyan-300">4 Shelves</div>
                   <p className="mt-1 text-xs text-slate-400">
-                    60-LED WS2812B strip mapped across 15-LED shelf/rack segments
+                    Each spot lights up green with soft white guide lights
                   </p>
                 </div>
                 <div className="liquid-glass rounded-2xl p-4">
-                  <div className="font-mono text-lg font-bold text-emerald-300">18s Window</div>
+                  <div className="font-mono text-lg font-bold text-emerald-300">18s Timer</div>
                   <p className="mt-1 text-xs text-slate-400">
-                    Non-blocking book scan timer with SESSION_TIMEOUT alert logging
+                    Comfortable countdown to place each book back
                   </p>
                 </div>
               </div>
             </div>
 
-            {/* Interactive 4-Step Operational Flow + Morphing Illustration */}
+            {/* Interactive 4-Step Flow + Friendly Illustration */}
             <div ref={workflowCardRef} className="lg:col-span-7 liquid-glass rounded-3xl p-5 sm:p-7 space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
-                  <span className="font-mono text-[11px] uppercase tracking-widest text-emerald-300">
-                    4-Step Deterministic Operational Flow
+                  <span className="text-[11px] font-semibold uppercase tracking-widest text-emerald-300">
+                    Four Simple Steps
                   </span>
                   <h3 className="text-lg sm:text-xl font-bold text-white">
                     {activeStep.step}. {activeStep.title}
                   </h3>
                 </div>
-                <span className="self-start rounded-full bg-cyan-400/15 border border-cyan-300/35 px-3 py-1 font-mono text-[11px] font-semibold text-cyan-200">
+                <span className="self-start rounded-full bg-cyan-400/15 border border-cyan-300/35 px-3 py-1 text-[11px] font-semibold text-cyan-200">
                   {activeStep.badge}
                 </span>
               </div>
 
-              {/* Scroll/Click-Morphing Mechanism Illustration */}
+              {/* Step Illustration */}
               <div className="rounded-2xl bg-black/45 border border-white/10 p-4 sm:p-5">
                 <svg
                   viewBox="0 0 560 170"
                   className="w-full h-auto"
                   role="img"
-                  aria-label={`Operational step ${activeStep.step}: ${activeStep.title}`}
+                  aria-label={`Step ${activeStep.step}: ${activeStep.title}`}
                 >
-                  {/* Step 1: Student Card & MFRC522 */}
+                  {/* Step 1: Library Card */}
                   <g opacity={activeStepIdx === 0 ? 1 : 0.48} className="transition-opacity duration-500">
                     <rect x="18" y="34" width="84" height="54" rx="8" fill="var(--theme-svg-surface, #091a26)" stroke="var(--theme-accent, #00f0ff)" strokeWidth="1.5" />
-                    <text x="60" y="57" textAnchor="middle" fill="var(--theme-svg-ink, #e2e8f0)" fontSize="10" fontFamily="JetBrains Mono">STUDENT ID</text>
-                    <text x="60" y="72" textAnchor="middle" fill="var(--theme-accent-2, #34d399)" fontSize="8.5" fontFamily="JetBrains Mono">MIFARE 1K</text>
+                    <text x="60" y="57" textAnchor="middle" fill="var(--theme-svg-ink, #e2e8f0)" fontSize="9.5" fontFamily="Inter, sans-serif" fontWeight="600">ID CARD</text>
+                    <text x="60" y="72" textAnchor="middle" fill="var(--theme-accent-2, #34d399)" fontSize="8.5" fontFamily="Inter, sans-serif">Tap first</text>
                     <circle cx="60" cy="118" r="18" fill="color-mix(in srgb, var(--theme-accent, #00f0ff) 12%, transparent)" stroke="var(--theme-accent, #00f0ff)" strokeWidth="1.2" strokeDasharray="3 2" />
-                    <text x="60" y="121" textAnchor="middle" fill="var(--theme-accent-ink, #7dd3fc)" fontSize="8" fontFamily="JetBrains Mono">13.56MHz</text>
+                    <text x="60" y="121" textAnchor="middle" fill="var(--theme-accent-ink, #7dd3fc)" fontSize="8" fontFamily="Inter, sans-serif">Reader</text>
                   </g>
 
                   {/* Connector 1 -> 2 */}
                   <path d="M112 62 H148" stroke={activeStepIdx >= 1 ? 'var(--theme-accent, #00f0ff)' : 'var(--theme-svg-idle, #334155)'} strokeWidth="2" strokeDasharray="4 3" />
 
-                  {/* Step 2: Book Tag & Spatial Hash */}
+                  {/* Step 2: Book Scan */}
                   <g opacity={activeStepIdx === 1 ? 1 : 0.48} className="transition-opacity duration-500">
                     <rect x="156" y="28" width="92" height="68" rx="8" fill="var(--theme-svg-surface-alt, #091f2a)" stroke="var(--theme-accent-2, #34d399)" strokeWidth="1.5" />
                     <rect x="156" y="28" width="12" height="68" rx="3" fill="color-mix(in srgb, var(--theme-accent-2, #34d399) 24%, transparent)" />
-                    <text x="208" y="54" textAnchor="middle" fill="var(--theme-svg-ink, #ffffff)" fontSize="10" fontFamily="JetBrains Mono">BOOK TAG</text>
-                    <text x="208" y="72" textAnchor="middle" fill="var(--theme-accent-ink, #67f7ff)" fontSize="8.5" fontFamily="JetBrains Mono">f(uid)→(S,R)</text>
-                    <text x="202" y="121" textAnchor="middle" fill="var(--theme-svg-muted, #94a3b8)" fontSize="8" fontFamily="JetBrains Mono">NVS &lt;50ms</text>
+                    <text x="208" y="54" textAnchor="middle" fill="var(--theme-svg-ink, #ffffff)" fontSize="9.5" fontFamily="Inter, sans-serif" fontWeight="600">BOOK</text>
+                    <text x="208" y="72" textAnchor="middle" fill="var(--theme-accent-ink, #67f7ff)" fontSize="8.5" fontFamily="Inter, sans-serif">Finds spot</text>
+                    <text x="202" y="121" textAnchor="middle" fill="var(--theme-svg-muted, #94a3b8)" fontSize="8" fontFamily="Inter, sans-serif">Instant lookup</text>
                   </g>
 
                   {/* Connector 2 -> 3 */}
                   <path d="M258 62 H294" stroke={activeStepIdx >= 2 ? 'var(--theme-accent, #00f0ff)' : 'var(--theme-svg-idle, #334155)'} strokeWidth="2" strokeDasharray="4 3" />
 
-                  {/* Step 3: WS2812B 4-Zone Shelf Strip + 16x2 LCD */}
+                  {/* Step 3: Shelf Lights */}
                   <g opacity={activeStepIdx === 2 ? 1 : 0.52} className="transition-opacity duration-500">
                     <rect x="302" y="28" width="104" height="106" rx="10" fill="var(--theme-svg-surface, #07141f)" stroke={activeStepIdx === 2 ? 'var(--theme-accent-2, #34d399)' : 'var(--glass-accent-border, rgba(255,255,255,0.2))'} strokeWidth="1.4" />
-                    <text x="354" y="46" textAnchor="middle" fill="var(--theme-svg-muted, #94a3b8)" fontSize="8.5" fontFamily="JetBrains Mono">WS2812B STRIP</text>
-                    {/* 4 LED Zone Bars */}
+                    <text x="354" y="46" textAnchor="middle" fill="var(--theme-svg-muted, #94a3b8)" fontSize="8.5" fontFamily="Inter, sans-serif" fontWeight="600">SHELF LIGHTS</text>
                     {[0, 1, 2, 3].map((z) => (
                       <rect
                         key={z}
@@ -935,31 +948,31 @@ export default function CustomerShowcase({
                       textAnchor="middle"
                       fill={activeStepIdx === 2 ? 'var(--theme-accent-2, #34d399)' : 'var(--theme-svg-muted, #94a3b8)'}
                       fontSize="8.5"
-                      fontFamily="JetBrains Mono"
+                      fontFamily="Inter, sans-serif"
                     >
-                      {activeStepIdx === 2 ? 'ZONE 1 LIT (G13)' : '60 LEDs IDLE'}
+                      {activeStepIdx === 2 ? 'Spot lit green' : 'Standing by'}
                     </text>
                   </g>
 
                   {/* Connector 3 -> 4 */}
                   <path d="M416 62 H446" stroke={activeStepIdx === 3 ? 'var(--theme-accent-2, #34d399)' : 'var(--theme-svg-idle, #334155)'} strokeWidth="2" strokeDasharray="4 3" />
 
-                  {/* Step 4: Status LEDs, Buzzer & Cloud Sync */}
+                  {/* Step 4: Confirmed */}
                   <g opacity={activeStepIdx === 3 ? 1 : 0.48} className="transition-opacity duration-500">
                     <rect x="454" y="28" width="90" height="106" rx="10" fill="var(--theme-svg-surface-alt, #061b18)" stroke={activeStepIdx === 3 ? 'var(--theme-accent-2, #34d399)' : 'var(--glass-accent-border, rgba(255,255,255,0.2))'} strokeWidth="1.5" />
-                    <text x="499" y="46" textAnchor="middle" fill="var(--theme-svg-muted, #94a3b8)" fontSize="8" fontFamily="JetBrains Mono">CORE 0 SYNC</text>
+                    <text x="499" y="46" textAnchor="middle" fill="var(--theme-svg-muted, #94a3b8)" fontSize="8" fontFamily="Inter, sans-serif" fontWeight="600">CONFIRMED</text>
                     <circle cx="482" cy="78" r="9" fill={activeStepIdx === 3 ? 'var(--theme-accent-2, #34d399)' : 'var(--theme-svg-idle, #1e293b)'} />
                     <circle cx="516" cy="78" r="9" fill="rgba(239,68,68,0.25)" stroke="#ef4444" strokeWidth="1" />
-                    <text x="499" y="102" textAnchor="middle" fill="var(--theme-accent-ink, #7dd3fc)" fontSize="8" fontFamily="JetBrains Mono">BUZZER G27</text>
+                    <text x="499" y="102" textAnchor="middle" fill="var(--theme-accent-ink, #7dd3fc)" fontSize="8" fontFamily="Inter, sans-serif">Chime / Alert</text>
                     <text
                       x="499"
                       y="122"
                       textAnchor="middle"
                       fill={activeStepIdx === 3 ? 'var(--theme-accent-2, #34d399)' : 'var(--theme-svg-muted, #94a3b8)'}
                       fontSize="8.5"
-                      fontFamily="JetBrains Mono"
+                      fontFamily="Inter, sans-serif"
                     >
-                      {activeStepIdx === 3 ? 'SYNCED!' : 'STANDBY'}
+                      {activeStepIdx === 3 ? 'Saved live!' : 'Ready'}
                     </text>
                   </g>
                 </svg>
@@ -967,8 +980,8 @@ export default function CustomerShowcase({
                 <p className="mt-3 text-xs sm:text-sm text-slate-300 leading-relaxed">
                   {activeStep.detail}
                 </p>
-                <p className="mt-2 font-mono text-[11px] text-cyan-300/90">
-                  Subsystems: {activeStep.hardware}
+                <p className="mt-2 text-[11px] font-medium text-cyan-300/90">
+                  In action: {activeStep.hardware}
                 </p>
               </div>
 
@@ -1039,12 +1052,12 @@ export default function CustomerShowcase({
                     <ThumbsDown className="h-4 w-4" />
                   </span>
                   <div>
-                    <p className="font-mono text-[10px] uppercase tracking-wider text-amber-300">Tradeoffs &amp; Future Scope</p>
-                    <h3 className="text-lg font-bold text-white">Disadvantages &amp; Mitigations</h3>
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-amber-300">Tradeoffs &amp; Solutions</p>
+                    <h3 className="text-lg font-bold text-white">Limits &amp; How We Handle Them</h3>
                   </div>
                 </div>
-                <span className="font-mono text-[10px] rounded-full bg-amber-400/15 border border-amber-400/30 px-2.5 py-0.5 text-amber-200">
-                  Judge Notes
+                <span className="text-[11px] rounded-full bg-amber-400/15 border border-amber-400/30 px-2.5 py-0.5 text-amber-200 font-medium">
+                  Good to Know
                 </span>
               </div>
 
@@ -1062,8 +1075,8 @@ export default function CustomerShowcase({
           {/* FAQ Accordion (Part 1 — Exhibition Questions) */}
           <div id="faq" className="reveal-on-scroll space-y-6 scroll-mt-24 pt-4">
             <div>
-              <p className="font-mono text-xs font-semibold uppercase tracking-widest text-emerald-300">
-                • TECHNICAL &amp; EXHIBITION FAQ
+              <p className="text-xs font-semibold uppercase tracking-widest text-emerald-300">
+                Common Questions
               </p>
               <h2 className="mt-1.5 text-3xl font-bold tracking-tight text-white">
                 Frequently Asked Questions
@@ -1101,17 +1114,17 @@ export default function CustomerShowcase({
             </div>
           </div>
 
-          {/* Transition CTA into Part 2 (Tech & Live Data) */}
+          {/* Transition CTA into Part 2 (Live Library) */}
           <div className="reveal-on-scroll liquid-glass rounded-3xl p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="space-y-1">
-              <p className="font-mono text-xs font-semibold uppercase tracking-widest text-cyan-300">
-                PART 2 • TECHNICAL &amp; LIVE FIRESTORE PORTAL
+              <p className="text-xs font-semibold uppercase tracking-widest text-cyan-300">
+                Next Up • Live Library
               </p>
               <h3 className="text-xl sm:text-2xl font-bold text-white">
-                Explore Live Smart Rack, Catalogue, Hardware &amp; Math
+                Explore the Interactive Shelf Map &amp; Live Books
               </h3>
               <p className="text-xs sm:text-sm text-slate-300">
-                Inspect live upright bookshelves, real-time RFID scans, ESP32 GPIO architecture, and formal DFA / Spatial Hash equations.
+                Tap any book on the virtual shelves, check what is available right now, and view recent returns.
               </p>
             </div>
             <button
@@ -1119,7 +1132,7 @@ export default function CustomerShowcase({
               onClick={() => onSelectCustomerSection && onSelectCustomerSection('tech')}
               className="shrink-0 inline-flex items-center gap-2 rounded-full px-6 py-3 text-sm font-semibold text-slate-950 bg-gradient-to-r from-[#00f0ff] to-[#34d399] hover:brightness-110 transition-all shadow-cyan-pulse"
             >
-              <span>Open Tech &amp; Live Data</span>
+              <span>Open Live Library</span>
               <ArrowRight className="h-4 w-4" />
             </button>
           </div>
@@ -1129,7 +1142,7 @@ export default function CustomerShowcase({
       ) : (
         <>
           {/* =================================================================
-              PART 2: FULL TECH, LIVE RACK, CATALOGUE, HARDWARE & MATH MODELS
+              PART 2: LIVE LIBRARY, SHELF MAP, ACTIVITY & FRIENDLY OVERVIEW
              ================================================================= */}
           <section
             ref={registerSection('zone-b')}
@@ -1142,15 +1155,15 @@ export default function CustomerShowcase({
             <div className="relative mx-auto max-w-7xl space-y-8">
               <div className="liquid-glass rounded-3xl p-5 sm:p-7 flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div className="space-y-1.5">
-                  <div className="inline-flex items-center gap-2 font-mono text-xs font-semibold uppercase tracking-widest text-cyan-300">
-                    <Cpu className="h-4 w-4" />
-                    <span>Tech Architecture &amp; Live Telemetry</span>
+                  <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-cyan-300">
+                    <BookOpen className="h-4 w-4" />
+                    <span>Live Library</span>
                   </div>
                   <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white">
-                    Live Smart Rack, Catalogue &amp; Embedded Stack
+                    Live Shelf Map &amp; Book Availability
                   </h1>
                   <p className="text-xs sm:text-sm text-slate-300 max-w-2xl">
-                    Real-time Cloud Firestore data (<code className="font-mono text-cyan-300">onSnapshot</code>), physical shelf visualizer, ESP32 FreeRTOS hardware specifications, and mathematical foundations.
+                    See every book on the shelf right now, tap a book to preview its glowing spot, and check recent returns in real time.
                   </p>
                 </div>
                 <button
@@ -1205,43 +1218,33 @@ export default function CustomerShowcase({
         <div className="relative mx-auto max-w-7xl space-y-6">
           <div className="reveal-on-scroll flex flex-col md:flex-row md:items-end justify-between gap-4">
             <div>
-              <div className="inline-flex items-center gap-2 font-mono text-xs font-semibold uppercase tracking-widest text-emerald-300">
+              <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-emerald-300">
                 <Database className="h-4 w-4" />
-                <span>Real-Time Cloud Firestore Explorer (Strictly Read-Only)</span>
+                <span>Live Catalogue &amp; Activity</span>
               </div>
               <h2 className="mt-1.5 text-3xl sm:text-4xl font-bold tracking-tight text-white">
-                Live Library Catalogue &amp; Activity Stream
+                Browse Books &amp; Recent Returns
               </h2>
               <p className="mt-1 text-sm text-slate-300 max-w-2xl">
-                Subscribed directly via <code className="font-mono text-cyan-300">onSnapshot</code>{' '}
-                to <code className="font-mono text-cyan-300">{telemetry.projectId || 'shelf-sense-f86ba'}</code>.
-                Every RFID scan updates live without refreshing. Patron UIDs are masked on the public portal.
+                Updates automatically whenever a book is scanned — no need to refresh. Member card numbers are kept private on this public view.
               </p>
             </div>
 
-            <div className="inline-flex items-center gap-2 self-start rounded-full bg-white/[0.05] border border-white/15 px-3.5 py-1.5 font-mono text-[11px] text-slate-300">
+            <div className="inline-flex items-center gap-2 self-start rounded-full bg-white/[0.05] border border-white/15 px-3.5 py-1.5 text-xs font-medium text-slate-300">
               <Lock className="h-3.5 w-3.5 text-emerald-300" />
-              <span>PUBLIC READ-ONLY MODE</span>
+              <span>View-Only Mode</span>
             </div>
           </div>
 
-          {/* Firestore Error Banner (shown clearly if Security Rules block public access) */}
+          {/* Friendly Connection Error Banner */}
           {(telemetry.publicHasError ?? telemetry.hasError) && (
-            <div className="rounded-2xl border border-rose-400/40 bg-rose-500/10 p-4 sm:p-5 space-y-2">
+            <div className="rounded-2xl border border-rose-400/40 bg-rose-500/10 p-4 sm:p-5 space-y-1.5">
               <div className="flex items-center gap-2 text-sm font-semibold text-rose-200">
                 <ShieldAlert className="h-4 w-4 shrink-0 text-rose-300" />
-                <span>Cloud Firestore Sync Blocked ({telemetry.publicErrorMessage || telemetry.errorMessage})</span>
+                <span>Live library updates are temporarily unavailable</span>
               </div>
               <p className="text-xs sm:text-sm text-rose-100/85 leading-relaxed">
-                {telemetry.logsError && !telemetry.booksError ? (
-                  <>
-                    Project <code className="font-mono text-white">{telemetry.projectId || 'shelf-sense-f86ba'}</code> rejected reads on <code className="font-mono text-white">library_logs/records/*</code>. Ensure <strong className="text-white">Firestore Rules</strong> include recursive <code className="font-mono text-cyan-200">match /library_logs/&#123;document=**&#125;</code> alongside <code className="font-mono text-cyan-200">book_names</code> and <code className="font-mono text-cyan-200">student_names</code>.
-                  </>
-                ) : (
-                  <>
-                    Your Firebase project (<code className="font-mono text-white">{telemetry.projectId || 'shelf-sense-f86ba'}</code>) rejected the read request. Update <strong className="text-white">Firebase Console → Firestore Database → Rules</strong> to allow reads/writes for ShelfSense.
-                  </>
-                )}
+                Please check your internet connection or ask the librarian to check access settings.
               </p>
             </div>
           )}
@@ -1309,38 +1312,34 @@ export default function CustomerShowcase({
                 )}
               </div>
 
-              {/* Card 3: Live Latest Scans Feed */}
+              {/* Card 3: Recent Activity Feed */}
               <div className="liquid-glass rounded-3xl p-5 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-emerald-300">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-emerald-300">
                     <Clock className="h-4 w-4" />
-                    Latest Live Scans
+                    Recent Activity
                   </span>
-                  <span className="font-mono text-[11px] text-slate-400">
-                    {telemetry.totalLibraryLogs} total
+                  <span className="text-xs text-slate-400">
+                    {telemetry.totalLibraryLogs} updates
                   </span>
                 </div>
                 {telemetry.logsError ? (
                   <p className="text-xs text-rose-200/90 leading-relaxed">
-                    Waiting for Firestore Rules update on <code className="font-mono text-white">library_logs/&#123;document=**&#125;</code> ({telemetry.logsError}).
+                    Activity updates are temporarily unavailable.
                   </p>
                 ) : (telemetry.sortedLogs || []).length === 0 ? (
-                  <p className="text-xs text-slate-400">No RFID transactions recorded yet.</p>
+                  <p className="text-xs text-slate-400">No recent scans yet.</p>
                 ) : (
                   <div className="space-y-2">
                     {(telemetry.sortedLogs || []).slice(0, 2).map((log) => {
-                      const cat = String(log.category || '').toLowerCase();
+                      const info = getFriendlyEventInfo(log.eventType);
                       const isStudentWait = log.eventType === 'STUDENT_SCAN_SUCCESS';
-                      const isPreNtp = String(log.timestamp || log.id || '').startsWith('1970-01-01');
                       const pillClass =
-                        cat === 'anonymous' ||
-                        log.eventType === 'SECURITY_ALERT' ||
-                        log.eventType === 'BOOK_WRONG_SHELF' ||
-                        log.returnStatus === 'WRONG_SHELF_PLACED'
+                        info.tone === 'alert'
                           ? 'bg-rose-500/15 border-rose-400/35 text-rose-200'
-                          : cat === 'unsuccessful' || log.eventType === 'BOOK_NOT_RETURNED'
+                          : info.tone === 'warning'
                           ? 'bg-amber-400/15 border-amber-400/30 text-amber-200'
-                          : isStudentWait
+                          : info.tone === 'info'
                           ? 'bg-cyan-400/15 border-cyan-300/35 text-cyan-200'
                           : 'bg-emerald-400/15 border-emerald-400/30 text-emerald-300';
                       return (
@@ -1354,20 +1353,19 @@ export default function CustomerShowcase({
                                 ? `${log.studentName || 'Student'} • Waiting for Book Scan`
                                 : log.eventType === 'BOOK_WRONG_SHELF'
                                 ? `${log.bookTitle || 'Book'} • Wrong Spot!`
-                                : log.bookTitle || log.action || log.eventType}
+                                : log.bookTitle || info.label}
                             </p>
                             <p className="text-[11px] text-slate-400 truncate">
-                              {log.studentName || 'Patron'} • S{log.shelf ?? 0} R{log.rack ?? 0}
-                              {log.switchInfo && log.switchInfo !== 'None'
-                                ? ` • ${log.switchInfo}`
+                              {log.studentName || 'Member'}
+                              {log.shelf > 0 || log.rack > 0
+                                ? ` • ${formatLocationSummary(log.shelf, log.rack)}`
                                 : ''}
-                              {isPreNtp ? ' • Pre-NTP' : ''}
                             </p>
                           </div>
                           <span
-                            className={`shrink-0 rounded-full border px-2 py-0.5 font-mono text-[9px] font-semibold ${pillClass}`}
+                            className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${pillClass}`}
                           >
-                            {log.eventType}
+                            {info.label}
                           </span>
                         </div>
                       );
@@ -1405,20 +1403,21 @@ export default function CustomerShowcase({
 
             <DataTable
               collectionName={activeTab}
-              storageKey={`public.${activeTab}`}
+              storageKey={`public.friendly.${activeTab}`}
               columns={publicTabConfig.columns}
               rows={publicTabConfig.rows}
               loading={publicTabConfig.loading}
               readOnly
+              enableExports={false}
               maskUidKeys={publicTabConfig.maskUidKeys}
               defaultSort={publicTabConfig.defaultSort}
               onInspectRow={(row) => setInspectedRow(row)}
               emptyMessage={
                 !telemetry.isConfigured
-                  ? 'Local secrets file not configured. Copy src/config/secrets.example.js to src/config/secrets.local.js to stream live Firestore records.'
+                  ? 'Live library data is not connected yet. Please ask the administrator to finish setup.'
                   : collections[activeTab]?.error
-                  ? `Cloud Firestore error: ${collections[activeTab].error}`
-                  : 'No records match your current search or filter criteria.'
+                  ? 'Could not load this list right now. Please try again in a moment.'
+                  : 'No matching items found.'
               }
             />
           </div>
@@ -1439,14 +1438,14 @@ export default function CustomerShowcase({
         />
 
         <div className="relative mx-auto max-w-7xl space-y-20">
-          {/* 6-Card Core Capabilities Bento Grid */}
+          {/* 6-Card Key Features Grid */}
           <div id="capabilities" className="reveal-on-scroll space-y-8 scroll-mt-24">
             <div className="max-w-2xl">
-              <p className="font-mono text-xs font-semibold uppercase tracking-widest text-cyan-300">
-                • CORE CAPABILITIES
+              <p className="text-xs font-semibold uppercase tracking-widest text-cyan-300">
+                Key Features
               </p>
               <h2 className="mt-1.5 text-3xl sm:text-4xl font-bold tracking-tight text-white">
-                Engineered for Deterministic Library Reliability
+                Built for Everyday Library Reliability
               </h2>
             </div>
 
@@ -1463,7 +1462,7 @@ export default function CustomerShowcase({
                         <span className="inline-flex h-10 w-10 items-center justify-center rounded-2xl bg-cyan-400/15 border border-cyan-300/30 text-cyan-300">
                           <Icon className="h-5 w-5" />
                         </span>
-                        <span className="font-mono text-[10px] rounded-full bg-white/[0.06] border border-white/10 px-2.5 py-1 text-emerald-300">
+                        <span className="text-[11px] font-medium rounded-full bg-white/[0.06] border border-white/10 px-2.5 py-1 text-emerald-300">
                           {cap.tag}
                         </span>
                       </div>
@@ -1478,19 +1477,19 @@ export default function CustomerShowcase({
             </div>
           </div>
 
-          {/* Hardware Architecture Cards */}
+          {/* Friendly Hardware Overview */}
           <div id="hardware" className="reveal-on-scroll space-y-8 scroll-mt-24">
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
               <div>
-                <p className="font-mono text-xs font-semibold uppercase tracking-widest text-emerald-300">
-                  • HARDWARE STACK &amp; POWER RAILS
+                <p className="text-xs font-semibold uppercase tracking-widest text-emerald-300">
+                  How It Is Built
                 </p>
                 <h2 className="mt-1.5 text-3xl sm:text-4xl font-bold tracking-tight text-white">
-                  Embedded Architecture
+                  Simple Parts Inside the Smart Shelf
                 </h2>
               </div>
-              <span className="font-mono text-xs text-slate-400">
-                ESP32 DevKit V1 • FreeRTOS AMP • Strictly 3.3V MFRC522 Rail
+              <span className="text-xs text-slate-400">
+                Compact, safe &amp; school-friendly hardware
               </span>
             </div>
 
@@ -1502,12 +1501,12 @@ export default function CustomerShowcase({
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <p className="font-mono text-[10px] uppercase tracking-wider text-cyan-300">
+                      <p className="text-[11px] font-medium uppercase tracking-wider text-cyan-300">
                         {hw.role}
                       </p>
                       <h3 className="text-base font-bold text-white mt-0.5">{hw.name}</h3>
                     </div>
-                    <span className="shrink-0 rounded-md bg-emerald-400/10 border border-emerald-400/25 px-2 py-0.5 font-mono text-[10px] text-emerald-300">
+                    <span className="shrink-0 rounded-md bg-emerald-400/10 border border-emerald-400/25 px-2 py-0.5 text-[10px] font-medium text-emerald-300">
                       {hw.rail}
                     </span>
                   </div>
@@ -1517,87 +1516,89 @@ export default function CustomerShowcase({
             </div>
           </div>
 
-          {/* Mathematical Foundations */}
+          {/* Friendly Logic Overview */}
           <div id="math-models" className="reveal-on-scroll space-y-8 scroll-mt-24">
             <div>
-              <p className="font-mono text-xs font-semibold uppercase tracking-widest text-cyan-300">
-                • MATHEMATICAL MODELLING &amp; COMPUTATIONAL THINKING
+              <p className="text-xs font-semibold uppercase tracking-widest text-cyan-300">
+                Smart Matching Logic
               </p>
               <h2 className="mt-1.5 text-3xl sm:text-4xl font-bold tracking-tight text-white">
-                Formal Mathematical Foundations
+                How Books Are Found in an Instant
               </h2>
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-              {/* Model 1: 5-Tuple DFA */}
+              {/* Step Order Card */}
               <div className="liquid-glass rounded-3xl p-6 space-y-4">
                 <div className="flex items-center justify-between">
-                  <span className="font-mono text-xs font-bold text-cyan-300">01 // DFA</span>
+                  <span className="text-xs font-bold uppercase tracking-wider text-cyan-300">01 • Order</span>
                   <Activity className="h-4 w-4 text-cyan-300" />
                 </div>
                 <h3 className="text-lg font-bold text-white">
-                  5-Tuple Deterministic Finite Automaton
+                  Guided Step-by-Step Flow
                 </h3>
-                <div className="rounded-xl bg-black/50 border border-white/10 p-3 font-mono text-xs text-cyan-200 overflow-x-auto">
-                  M = (Q, Σ, δ, q₀, F)
-                </div>
-                <p className="text-xs text-slate-300 leading-relaxed">
-                  Firmware transitions deterministically between{' '}
-                  <code className="font-mono text-emerald-300">S0 (WAITING_FOR_STUDENT)</code> and{' '}
-                  <code className="font-mono text-cyan-300">S1 (WAITING_FOR_BOOK)</code>, rejecting
-                  unauthorized sequences and guarding walk-away timeouts.
+                <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                  ShelfSense follows a strict, predictable order so scans never get mixed up: tap your card first, then scan the book, then place it on the lit green spot.
                 </p>
-                <div className="flex items-center gap-2 font-mono text-[11px]">
+                <div className="flex items-center gap-2 text-xs font-medium">
                   <span className="rounded-lg bg-emerald-400/15 border border-emerald-400/30 px-2.5 py-1 text-emerald-200">
-                    S₀
+                    Card First
                   </span>
-                  <span className="text-slate-500">── card_ok ──▶</span>
+                  <span className="text-slate-500">→</span>
                   <span className="rounded-lg bg-cyan-400/15 border border-cyan-400/30 px-2.5 py-1 text-cyan-200">
-                    S₁
+                    Then Book
                   </span>
                 </div>
               </div>
 
-              {/* Model 2: Spatial Coordinate Hash */}
+              {/* Instant Spot Matching Card */}
               <div className="liquid-glass rounded-3xl p-6 space-y-4">
                 <div className="flex items-center justify-between">
-                  <span className="font-mono text-xs font-bold text-emerald-300">
-                    02 // SPATIAL HASH
+                  <span className="text-xs font-bold uppercase tracking-wider text-emerald-300">
+                    02 • Lookup
                   </span>
                   <Layers className="h-4 w-4 text-emerald-300" />
                 </div>
                 <h3 className="text-lg font-bold text-white">
-                  Spatial Coordinate Hash Mapping
+                  Direct Home-Spot Matching
                 </h3>
-                <div className="rounded-xl bg-black/50 border border-white/10 p-3 font-mono text-xs text-emerald-200 overflow-x-auto">
-                  f(uid) → (Shelf, Rack)
-                </div>
-                <p className="text-xs text-slate-300 leading-relaxed">
-                  Maps each hexadecimal 13.56 MHz MIFARE UID in NVS Flash directly to a unique
-                  2-dimensional physical shelf and rack coordinate in{' '}
-                  <code className="font-mono text-cyan-300">O(1)</code> amortized lookup time (&lt; 50 ms).
+                <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                  Each book sticker points directly to its assigned shelf, rack, and spot — so ShelfSense lights up the exact place in under 50 milliseconds without searching through lists.
                 </p>
+                <div className="flex items-center gap-2 text-xs font-medium">
+                  <span className="rounded-lg bg-cyan-400/15 border border-cyan-400/30 px-2.5 py-1 text-cyan-200">
+                    Book Tag
+                  </span>
+                  <span className="text-slate-500">→</span>
+                  <span className="rounded-lg bg-emerald-400/15 border border-emerald-400/30 px-2.5 py-1 text-emerald-200">
+                    Shelf &amp; Rack
+                  </span>
+                </div>
               </div>
 
-              {/* Model 3: Symmetric Set-Difference Sync */}
+              {/* Smart Background Sync Card */}
               <div className="liquid-glass rounded-3xl p-6 space-y-4">
                 <div className="flex items-center justify-between">
-                  <span className="font-mono text-xs font-bold text-sky-300">
-                    03 // FLASH WEAR SYNC
+                  <span className="text-xs font-bold uppercase tracking-wider text-sky-300">
+                    03 • Sync
                   </span>
                   <Radio className="h-4 w-4 text-sky-300" />
                 </div>
                 <h3 className="text-lg font-bold text-white">
-                  Symmetric Set-Difference Sync
+                  Smart Change-Only Updates
                 </h3>
-                <div className="rounded-xl bg-black/50 border border-white/10 p-3 font-mono text-[11px] text-sky-200 overflow-x-auto">
-                  Δ = (C \ R) ∪ (R \ C) ∪ &#123;x ∈ C ∩ R | state_C(x) ≠ state_R(x)&#125;
-                </div>
-                <p className="text-xs text-slate-300 leading-relaxed">
-                  Synchronizes only changed keys between Cloud state <code className="font-mono">C</code> and
-                  local Rack NVS state <code className="font-mono">R</code>, preventing redundant Flash
-                  erase cycles on the ESP32.
+                <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                  When syncing with the online library, ShelfSense only updates the books or members that actually changed — keeping everything fast, light on memory, and built to last.
                 </p>
+                <div className="flex items-center gap-2 text-xs font-medium">
+                  <span className="rounded-lg bg-white/[0.06] border border-white/15 px-2.5 py-1 text-slate-200">
+                    Shelf Memory
+                  </span>
+                  <span className="text-slate-500">⇄</span>
+                  <span className="rounded-lg bg-cyan-400/15 border border-cyan-400/30 px-2.5 py-1 text-cyan-200">
+                    Live Portal
+                  </span>
+                </div>
               </div>
             </div>
           </div>
@@ -1640,11 +1641,12 @@ export default function CustomerShowcase({
         </div>
       </footer>
 
-      {/* Read-Only JSON / Telemetry Inspector Drawer */}
+      {/* Friendly Item / Activity Details Drawer */}
       <RawDocDrawer
         doc={inspectedRow}
         collectionName={activeTab}
         maskUidKeys={publicTabConfig.maskUidKeys}
+        friendly
         onClose={() => setInspectedRow(null)}
       />
     </main>

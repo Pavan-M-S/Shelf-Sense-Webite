@@ -121,11 +121,7 @@ export default function PasscodeModal({
         ) : (
           <form onSubmit={handleSubmit} className="mt-5 space-y-4">
             <p className="text-xs leading-relaxed text-slate-300">
-              Enter your local developer passcode to unlock live Cloud Firestore CRUD across{' '}
-              <code className="font-mono text-cyan-300">book_names</code>,{' '}
-              <code className="font-mono text-cyan-300">student_names</code>,{' '}
-              <code className="font-mono text-cyan-300">library_logs</code>, and{' '}
-              <code className="font-mono text-cyan-300">commands-log</code>.
+              Enter the staff passcode to manage books, library members, shelf settings, and detailed logs.
             </p>
 
             <div>

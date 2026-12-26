@@ -39,6 +39,11 @@ import {
   toggleSortRule,
 } from '../src/core/tableEngine.js';
 import {
+  formatFriendlyReturnStatus,
+  formatLocationSummary,
+  getFriendlyEventInfo,
+} from '../src/core/friendlyLabels.js';
+import {
   DARK_THEMES,
   LIGHT_THEMES,
   THEME_MODES,
@@ -707,5 +712,24 @@ describe('liquidGlass (Snell SDF refraction & engine detection)', () => {
     expect(
       detectRefractionEngine({ userAgent: 'Mozilla/5.0 Chrome/134.0.0.0 Safari/537.36' })
     ).toBe('blink');
+  });
+});
+
+describe('friendlyLabels (plain-English public labels)', () => {
+  it('maps firmware event codes, statuses, and coordinates cleanly for visitors', () => {
+    expect(getFriendlyEventInfo('BOOK_WRONG_SHELF')).toEqual({
+      label: 'Wrong Spot',
+      tone: 'alert',
+    });
+    expect(getFriendlyEventInfo('BOOK_RETURNED')).toEqual({
+      label: 'Returned',
+      tone: 'positive',
+    });
+    expect(getFriendlyEventInfo('BOOK_NOT_RETURNED')).toEqual({
+      label: 'Not Placed Back',
+      tone: 'warning',
+    });
+    expect(formatFriendlyReturnStatus('WRONG_SHELF_PLACED')).toBe('Placed in the wrong spot');
+    expect(formatLocationSummary(2, 1, 3)).toBe('Shelf 2 (Right) • Rack 1 (Bottom) • Spot 3');
   });
 });

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Copy, Cpu, FileJson, Terminal, X } from 'lucide-react';
+import { BookOpen, Check, Copy, Cpu, FileJson, Terminal, X } from 'lucide-react';
 import {
   COLLECTION_META,
   COLLECTION_NAMES,
@@ -8,6 +8,11 @@ import {
   maskUid,
   toFirestoreSerializableDoc,
 } from '../core/schemas.js';
+import {
+  formatFriendlyReturnStatus,
+  formatLocationSummary,
+  getFriendlyEventInfo,
+} from '../core/friendlyLabels.js';
 
 function formatStateSnapshot(raw) {
   if (!raw || typeof raw !== 'string') return '—';
@@ -21,7 +26,13 @@ function formatStateSnapshot(raw) {
   }
 }
 
-export default function RawDocDrawer({ doc, collectionName, onClose, maskUidKeys = [] }) {
+export default function RawDocDrawer({
+  doc,
+  collectionName,
+  onClose,
+  maskUidKeys = [],
+  friendly = false,
+}) {
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -52,6 +63,143 @@ export default function RawDocDrawer({ doc, collectionName, onClose, maskUidKeys
   const displayId = maskUidKeys.includes('id') ? maskUid(doc.id) : doc.id;
   const prettyJson = JSON.stringify(serializable, null, 2);
   const isCommandLog = collectionName === COLLECTION_NAMES.COMMANDS_LOG;
+
+  if (friendly) {
+    const isBook = collectionName === COLLECTION_NAMES.BOOKS;
+    const isStudent = collectionName === COLLECTION_NAMES.STUDENTS;
+    const eventInfo = doc.eventType ? getFriendlyEventInfo(doc.eventType) : null;
+    const friendlyTitle = isBook
+      ? doc.name || 'Book'
+      : isStudent
+      ? doc.name || 'Library Member'
+      : doc.bookTitle || eventInfo?.label || 'Activity Details';
+
+    return (
+      <div
+        className="fixed inset-0 z-50 flex justify-end bg-black/65 backdrop-blur-sm"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Item Details"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) onClose();
+        }}
+      >
+        <div className="liquid-glass-strong liquid-glass-dialog h-full w-full max-w-md border-l border-white/15 flex flex-col overflow-hidden">
+          <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-cyan-400/15 border border-cyan-300/30 text-cyan-300">
+                <BookOpen className="h-5 w-5" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-cyan-300">
+                  {isBook ? 'Book Details' : isStudent ? 'Member Details' : 'Activity Details'}
+                </p>
+                <h3 className="text-base font-bold text-white truncate">{friendlyTitle}</h3>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close details"
+              className="rounded-xl p-2 text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+
+          <div className="flex-1 overflow-y-auto p-5 space-y-4 text-sm">
+            {isBook && (
+              <>
+                <div className="rounded-2xl bg-black/35 border border-white/10 p-4 space-y-1">
+                  <span className="text-xs text-slate-400">Status</span>
+                  <p className={`font-semibold ${doc.active ? 'text-emerald-300' : 'text-amber-300'}`}>
+                    {doc.active ? 'Available on shelf' : 'Currently unavailable'}
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-black/35 border border-white/10 p-4 space-y-1">
+                  <span className="text-xs text-slate-400">Home Location</span>
+                  <p className="font-semibold text-white">
+                    {formatLocationSummary(doc.shelf, doc.rack, doc.slot)}
+                  </p>
+                </div>
+              </>
+            )}
+
+            {isStudent && (
+              <>
+                <div className="rounded-2xl bg-black/35 border border-white/10 p-4 space-y-1">
+                  <span className="text-xs text-slate-400">Card Status</span>
+                  <p className={`font-semibold ${doc.active ? 'text-emerald-300' : 'text-amber-300'}`}>
+                    {doc.active ? 'Active member' : 'Paused'}
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-black/35 border border-white/10 p-4 space-y-1">
+                  <span className="text-xs text-slate-400">Card Number (Private)</span>
+                  <p className="font-mono text-xs text-cyan-200">{displayId}</p>
+                </div>
+              </>
+            )}
+
+            {!isBook && !isStudent && (
+              <>
+                {eventInfo && (
+                  <div className="rounded-2xl bg-black/35 border border-white/10 p-4 space-y-1">
+                    <span className="text-xs text-slate-400">Update</span>
+                    <p className="font-semibold text-white">{eventInfo.label}</p>
+                  </div>
+                )}
+                {doc.bookTitle && (
+                  <div className="rounded-2xl bg-black/35 border border-white/10 p-4 space-y-1">
+                    <span className="text-xs text-slate-400">Book</span>
+                    <p className="font-semibold text-white">{doc.bookTitle}</p>
+                  </div>
+                )}
+                {(doc.shelf > 0 || doc.rack > 0) && (
+                  <div className="rounded-2xl bg-black/35 border border-white/10 p-4 space-y-1">
+                    <span className="text-xs text-slate-400">Shelf Location</span>
+                    <p className="font-semibold text-white">
+                      {formatLocationSummary(doc.shelf, doc.rack)}
+                    </p>
+                  </div>
+                )}
+                {doc.studentName && (
+                  <div className="rounded-2xl bg-black/35 border border-white/10 p-4 space-y-1">
+                    <span className="text-xs text-slate-400">Student</span>
+                    <p className="font-semibold text-white">
+                      {doc.studentName}
+                      {doc.studentUID && (
+                        <span className="ml-2 font-mono text-xs text-slate-400">
+                          ({maskUid(doc.studentUID)})
+                        </span>
+                      )}
+                    </p>
+                  </div>
+                )}
+                {doc.returnStatus && doc.returnStatus !== 'N/A' && (
+                  <div className="rounded-2xl bg-black/35 border border-white/10 p-4 space-y-1">
+                    <span className="text-xs text-slate-400">Outcome</span>
+                    <p className="text-slate-200">{formatFriendlyReturnStatus(doc.returnStatus)}</p>
+                  </div>
+                )}
+                {doc.timestamp && (
+                  <div className="rounded-2xl bg-black/35 border border-white/10 p-4 space-y-1">
+                    <span className="text-xs text-slate-400">Time</span>
+                    <p className="font-mono text-xs text-slate-200">{doc.timestamp}</p>
+                  </div>
+                )}
+                {doc.statusNote && (
+                  <div className="rounded-2xl bg-black/35 border border-white/10 p-4 space-y-1">
+                    <span className="text-xs text-slate-400">Note</span>
+                    <p className="text-slate-200">{doc.statusNote}</p>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const handleCopyJson = async () => {
     try {

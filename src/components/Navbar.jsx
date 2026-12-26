@@ -24,26 +24,26 @@ const PUBLIC_SECTIONS = [
     label: 'About Project',
     icon: Lightbulb,
     items: [
-      { anchor: 'top', title: 'Overview & Live KPIs', desc: 'Project summary & exhibition metrics' },
-      { anchor: 'problem-solution', title: 'Problem & Solution', desc: 'Why school libraries need ShelfSense' },
-      { anchor: 'where-used', title: 'Where It Can Be Used', desc: 'Schools, colleges, public & labs' },
-      { anchor: 'who-helps', title: 'Who It Helps', desc: 'Students, librarians & UN SDG 4.A' },
-      { anchor: 'how-it-works', title: 'How It Works (4 Steps)', desc: 'Tap-to-shelf patron journey' },
-      { anchor: 'pros-cons', title: 'Advantages & Limitations', desc: 'Judge evaluation & mitigations' },
-      { anchor: 'faq', title: 'Exhibition FAQ', desc: 'Common questions & answers' },
+      { anchor: 'top', title: 'Overview', desc: 'What ShelfSense does at a glance' },
+      { anchor: 'problem-solution', title: 'Problem & Solution', desc: 'Why libraries need smart guidance' },
+      { anchor: 'where-used', title: 'Where It Helps', desc: 'Schools, colleges & reading rooms' },
+      { anchor: 'who-helps', title: 'Who Benefits', desc: 'Students, librarians & institutions' },
+      { anchor: 'how-it-works', title: 'How It Works', desc: 'Four simple steps from scan to shelf' },
+      { anchor: 'pros-cons', title: 'Strengths & Limits', desc: 'Benefits and practical tradeoffs' },
+      { anchor: 'faq', title: 'Common Questions', desc: 'Clear answers for visitors & staff' },
     ],
   },
   {
     id: 'tech',
-    label: 'Tech & Live Data',
+    label: 'Live Library',
     icon: Cpu,
     items: [
-      { anchor: 'smart-rack', title: 'Interactive Smart Rack', desc: 'Bottom-up shelves & WS2812B LED zones' },
-      { anchor: 'live-insights', title: 'Live Firestore Insights', desc: 'Availability %, rack breakdown & scans' },
-      { anchor: 'live-catalogue', title: 'Live Data Explorer', desc: 'Books, activity logs & masked patrons' },
-      { anchor: 'capabilities', title: 'Core Capabilities', desc: 'Offline NVS, FreeRTOS AMP & wear sync' },
-      { anchor: 'hardware', title: 'Hardware & GPIO Pins', desc: 'ESP32, RC522, limit switches & strip' },
-      { anchor: 'math-models', title: 'Mathematical Models', desc: '5-Tuple DFA, Spatial Hash & Delta Sync' },
+      { anchor: 'smart-rack', title: 'Interactive Shelf Map', desc: 'Tap any book to light up its spot' },
+      { anchor: 'live-insights', title: 'Quick Summary', desc: 'Availability, racks & recent activity' },
+      { anchor: 'live-catalogue', title: 'Books & Activity', desc: 'Search books, returns & members' },
+      { anchor: 'capabilities', title: 'Key Features', desc: 'What keeps ShelfSense reliable daily' },
+      { anchor: 'hardware', title: 'How It Is Built', desc: 'Simple parts inside the smart shelf' },
+      { anchor: 'math-models', title: 'Smart Matching Logic', desc: 'How books are found in an instant' },
     ],
   },
 ];
@@ -127,21 +127,21 @@ export default function Navbar({
   };
 
   const getConnectionBadge = () => {
+    const isAdmin = mode === 'admin';
     if (!telemetry?.isConfigured) {
       return {
-        label: 'LOCAL SETUP',
+        label: isAdmin ? 'LOCAL SETUP' : 'SETUP NEEDED',
         dotClass: 'bg-amber-400',
         textClass: 'text-amber-200',
         pulse: false,
       };
     }
-    const badgeHasError =
-      mode === 'admin'
-        ? telemetry?.hasError
-        : telemetry?.publicHasError ?? telemetry?.hasError;
+    const badgeHasError = isAdmin
+      ? telemetry?.hasError
+      : telemetry?.publicHasError ?? telemetry?.hasError;
     if (badgeHasError) {
       return {
-        label: 'SYNC ERR',
+        label: isAdmin ? 'SYNC ERR' : 'OFFLINE',
         dotClass: 'bg-rose-400',
         textClass: 'text-rose-200',
         pulse: false,
@@ -149,7 +149,7 @@ export default function Navbar({
     }
     if (telemetry?.isLoading) {
       return {
-        label: `SYNC • ${telemetry.region || 'eur3'}`,
+        label: isAdmin ? `SYNC • ${telemetry.region || 'eur3'}` : 'SYNCING',
         dotClass: 'bg-cyan-400',
         textClass: 'text-cyan-200',
         pulse: true,
@@ -157,14 +157,14 @@ export default function Navbar({
     }
     if (telemetry?.isConnected && telemetry?.fromCache) {
       return {
-        label: `CACHED • ${telemetry.region || 'eur3'}`,
+        label: isAdmin ? `CACHED • ${telemetry.region || 'eur3'}` : 'OFFLINE COPY',
         dotClass: 'bg-amber-400',
         textClass: 'text-amber-200',
         pulse: false,
       };
     }
     return {
-      label: `LIVE • ${telemetry?.region || 'eur3'}`,
+      label: isAdmin ? `LIVE • ${telemetry?.region || 'eur3'}` : 'LIVE',
       dotClass: 'bg-emerald-400',
       textClass: 'text-emerald-200',
       pulse: true,
@@ -213,13 +213,13 @@ export default function Navbar({
               </span>
               {!isAdminUnlocked && (
                 <span className="hidden 2xl:inline-flex items-center rounded-md bg-white/5 border border-white/10 px-1.5 py-0.5 font-mono text-[10px] text-cyan-200">
-                  13.56 MHz
+                  Smart Library
                 </span>
               )}
             </div>
             {!isAdminUnlocked && (
               <p className="hidden 2xl:block text-[10px] text-slate-400 tracking-wide">
-                Epic Crafterz • Smart Library
+                By Team Epic Crafterz
               </p>
             )}
           </div>
@@ -332,11 +332,15 @@ export default function Navbar({
 
           <div
             title={
-              telemetry?.lastSyncedAt
+              mode === 'admin' && telemetry?.lastSyncedAt
                 ? `Firestore ${telemetry.projectId || ''} (${telemetry.region}) — Last sync ${new Date(
                     telemetry.lastSyncedAt
                   ).toLocaleTimeString()}`
-                : 'Cloud Firestore Real-Time Stream'
+                : telemetry?.lastSyncedAt
+                ? `Live shelf updates — Last updated ${new Date(
+                    telemetry.lastSyncedAt
+                  ).toLocaleTimeString()}`
+                : 'Live library updates'
             }
             className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-white/[0.05] border border-white/15 px-2.5 py-1 whitespace-nowrap"
           >

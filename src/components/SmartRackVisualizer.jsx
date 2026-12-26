@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, BookMarked, CheckCircle2, Layers, ShieldAlert, Sparkles } from 'lucide-react';
 
-// Exact 15-LED rack strip layout matching ESP32 firmware `renderBookSlotWithGradient()`:
+import { formatLocationSummary } from '../core/friendlyLabels.js';
+
+// 15-light strip layout matching the physical shelf hardware:
 // [1 margin] [3 Slot1] [2 gap] [3 Slot2] [2 gap] [3 Slot3] [1 margin]
 const RACK_LED_COUNT = 15;
 const SLOT_LED_RANGES = {
@@ -27,13 +29,13 @@ function getLedPixelPresentation(index, { targetSlot, isZoneLit, isWrongShelfSim
       return {
         className: 'shelf-led-target-green',
         style: undefined,
-        title: `LED ${index} — Target Slot ${targetSlot} (Solid Green)`,
+        title: `Spot ${targetSlot} — Target light (solid green)`,
       };
     }
     return {
       className: 'shelf-led-wrong-blink',
       style: undefined,
-      title: `LED ${index} — Wrong-Shelf Alarm (Blinking Red)`,
+      title: `Wrong-spot alert light (blinking red)`,
     };
   }
 
@@ -42,7 +44,7 @@ function getLedPixelPresentation(index, { targetSlot, isZoneLit, isWrongShelfSim
       return {
         className: 'shelf-led-target-green',
         style: undefined,
-        title: `LED ${index} — Target Slot ${targetSlot} (Solid Green)`,
+        title: `Spot ${targetSlot} — Target light (solid green)`,
       };
     }
     const dist = Math.min(Math.abs(index - start), Math.abs(index - end));
@@ -53,7 +55,7 @@ function getLedPixelPresentation(index, { targetSlot, isZoneLit, isWrongShelfSim
       style: {
         '--led-white-alpha': falloff.toFixed(2),
       },
-      title: `LED ${index} — Breathing Faint-White Distance Gradient (d=${dist})`,
+      title: `Soft white guide light leading to spot ${targetSlot}`,
     };
   }
 
@@ -66,8 +68,8 @@ function getLedPixelPresentation(index, { targetSlot, isZoneLit, isWrongShelfSim
     style: undefined,
     title:
       role.type === 'slot'
-        ? `LED ${index} — Slot ${role.slot} (Standby)`
-        : `LED ${index} — ${role.type === 'margin' ? 'Margin' : 'Gap'} (Standby)`,
+        ? `Spot ${role.slot} (ready)`
+        : `Guide strip (ready)`,
   };
 }
 
@@ -146,15 +148,15 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false, 
       {/* Header & Rack Filter Tabs */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-widest text-cyan-300">
+          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-cyan-300">
             <Layers className="h-4 w-4" />
-            <span>Physical Rack Topology</span>
+            <span>Interactive Bookshelf</span>
           </div>
           <h3 className="mt-1 text-xl font-bold text-white">
-            Interactive Smart Rack &amp; Shelf Map
+            Find Any Book on the Shelf
           </h3>
           <p className="text-xs sm:text-sm text-slate-400">
-            Live physical bookshelf layout from Firestore <code className="font-mono text-cyan-300">book_names</code> (Shelf 1 at bottom, stacking upward). Click any upright book to preview its 15-LED rack strip (<code className="font-mono text-emerald-300">[1 margin] [3 Slot1] [2 gap] [3 Slot2] [2 gap] [3 Slot3] [1 margin]</code>).
+            Tap any book below to preview where it belongs — its exact spot lights up green with soft white guide lights leading the way.
           </p>
         </div>
 
@@ -179,7 +181,7 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false, 
           >
             <AlertTriangle className="h-3.5 w-3.5" />
             <span>
-              {wrongShelfSim ? 'Stop Wrong-Shelf Alert' : 'Simulate Wrong-Shelf Alert'}
+              {wrongShelfSim ? 'Stop Alert Preview' : 'Preview Wrong-Spot Alert'}
             </span>
           </button>
 
@@ -221,11 +223,8 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false, 
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-sm font-semibold text-white">{selectedBook.name}</span>
-                <span className="font-mono text-[11px] rounded-md bg-white/10 px-2 py-0.5 text-cyan-200">
-                  UID {selectedBook.id}
-                </span>
                 <span
-                  className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold ${
+                  className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                     selectedBook.active
                       ? 'bg-emerald-400/15 text-emerald-300 border border-emerald-400/30'
                       : 'bg-rose-500/15 text-amber-200 border border-amber-400/30'
@@ -234,23 +233,26 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false, 
                   {selectedBook.active ? 'Available' : 'Unavailable'}
                 </span>
                 {selectedBook.slot && (
-                  <span className="rounded-full bg-cyan-400/15 border border-cyan-300/35 px-2 py-0.5 font-mono text-[10px] font-semibold text-cyan-200">
-                    Slot #{selectedBook.slot}
+                  <span className="rounded-full bg-cyan-400/15 border border-cyan-300/35 px-2 py-0.5 text-[11px] font-semibold text-cyan-200">
+                    Spot {selectedBook.slot}
                   </span>
                 )}
               </div>
               <p className="mt-1 text-xs text-slate-300">
-                Mapped to{' '}
-                <span className="font-mono text-emerald-300">
-                  Shelf {selectedBook.shelf} • Rack {selectedBook.rack}
-                  {selectedBook.slot ? ` • Slot #${selectedBook.slot}` : ` • Auto (Previewing Slot #${activeSlotNumber})`}
+                Home location:{' '}
+                <span className="font-semibold text-emerald-300">
+                  {formatLocationSummary(
+                    selectedBook.shelf,
+                    selectedBook.rack,
+                    selectedBook.slot || activeSlotNumber
+                  )}
                 </span>{' '}
-                — Lights 3 target LEDs solid green with a breathing faint-white distance gradient across the 15-LED rack strip.
+                — Lights up green with soft white guide lights on the shelf.
               </p>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <div className="inline-flex items-center rounded-full bg-black/40 border border-white/15 p-0.5 font-mono text-[10px]">
+            <div className="inline-flex items-center rounded-full bg-black/40 border border-white/15 p-0.5 text-[11px]">
               {[1, 2, 3].map((slotNum) => (
                 <button
                   key={slotNum}
@@ -259,13 +261,13 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false, 
                     setPreviewSlotOverride(slotNum);
                     setPreviewLitSlot(`${selectedBook.rack}-${selectedBook.shelf}`);
                   }}
-                  className={`rounded-full px-2 py-1 transition-colors ${
+                  className={`rounded-full px-2.5 py-1 transition-colors ${
                     activeSlotNumber === slotNum
-                      ? 'bg-emerald-400/25 text-emerald-200 font-bold'
+                      ? 'bg-emerald-400/25 text-emerald-200 font-semibold'
                       : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  S{slotNum}
+                  Spot {slotNum}
                 </button>
               ))}
             </div>
@@ -275,10 +277,10 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false, 
                 setWrongShelfSim(false);
                 setPreviewLitSlot(`${selectedBook.rack}-${selectedBook.shelf}`);
               }}
-              className="inline-flex items-center gap-1.5 rounded-full bg-emerald-400/20 border border-emerald-300/40 px-3.5 py-1.5 font-mono text-xs font-semibold text-emerald-200 hover:bg-emerald-400/30 transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-full bg-emerald-400/20 border border-emerald-300/40 px-3.5 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-400/30 transition-colors"
             >
               <Sparkles className="h-3.5 w-3.5" />
-              Highlight Slot #{activeSlotNumber}
+              Show Light
             </button>
           </div>
         </div>
@@ -288,17 +290,19 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false, 
       {error ? (
         <div className="rounded-2xl border border-rose-400/35 bg-rose-500/10 p-6 text-center space-y-1.5">
           <p className="text-sm font-semibold text-rose-200">
-            Unable to load <code className="font-mono">book_names</code> from Cloud Firestore
+            Couldn&apos;t load the live shelf map right now.
           </p>
-          <p className="font-mono text-xs text-rose-300/90">{error}</p>
+          <p className="text-xs text-rose-300/90">
+            Please check your connection or try again in a moment.
+          </p>
         </div>
       ) : visibleRacks.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-white/15 bg-black/25 p-10 text-center">
           <p className="text-sm font-medium text-slate-300">
-            No registered books found in Firestore <code className="font-mono text-cyan-300">book_names</code>.
+            No books are listed on the shelves yet.
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            Books added in Firestore or via Developer Admin Panel appear here in real time.
+            Books added by the librarian will show up here automatically.
           </p>
         </div>
       ) : (
@@ -353,10 +357,9 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false, 
                             : 'shelf-bay-idle bg-gradient-to-b from-white/[0.03] to-black/25'
                         }`}
                       >
-                        {/* 15-LED WS2812B Rack Strip along top inner shelf lip:
-                            [1 margin] [3 Slot1] [2 gap] [3 Slot2] [2 gap] [3 Slot3] [1 margin] */}
+                        {/* Shelf guide light strip (15 lights matching physical hardware) */}
                         <div
-                          aria-label={`15-LED WS2812B strip for Rack ${rackGroup.rack} Shelf ${shelfGroup.shelf}`}
+                          aria-label={`Shelf guide light strip for Rack ${rackGroup.rack} Shelf ${shelfGroup.shelf}`}
                           className="absolute inset-x-3 top-2 flex items-center justify-between gap-1 rounded-full bg-black/45 border border-white/10 px-1.5 py-1"
                         >
                           {Array.from({ length: RACK_LED_COUNT }, (_, ledIdx) => {
@@ -409,19 +412,19 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false, 
                                   }`}
                                 />
 
-                                {/* Top Status Icon & Optional Limit Switch Pin */}
+                                {/* Top Status & Optional Spot Number */}
                                 <div className="pl-2.5 flex items-center justify-between gap-1">
                                   <div className="flex items-center gap-1 min-w-0">
                                     <span
-                                      className={`font-mono text-[9px] font-bold uppercase ${
+                                      className={`text-[10px] font-bold uppercase ${
                                         book.active ? 'text-emerald-300' : 'text-amber-300'
                                       }`}
                                     >
                                       {book.active ? 'IN' : 'OUT'}
                                     </span>
                                     {book.slot && (
-                                      <span className="rounded bg-cyan-400/20 border border-cyan-300/35 px-1 font-mono text-[8px] font-bold text-cyan-200">
-                                        Slot{book.slot}
+                                      <span className="rounded bg-cyan-400/20 border border-cyan-300/35 px-1 text-[9px] font-semibold text-cyan-200">
+                                        Spot {book.slot}
                                       </span>
                                     )}
                                   </div>
@@ -441,10 +444,10 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false, 
                                   {book.name || 'Book'}
                                 </p>
 
-                                {/* Bottom RFID Tag Mini Chip */}
+                                {/* Friendly Location Hint */}
                                 <div className="pl-2.5 pt-1.5 border-t border-white/10">
-                                  <span className="block font-mono text-[9px] text-slate-300 truncate">
-                                    {book.id}
+                                  <span className="block text-[10px] text-slate-300 truncate">
+                                    {book.slot ? `Tap • Spot ${book.slot}` : 'Tap to locate'}
                                   </span>
                                 </div>
                               </button>
@@ -481,11 +484,11 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false, 
                             )}
                             {wrongShelfSim
                               ? isZoneLit
-                                ? `RED BLINK + SLOT #${activeSlotNumber} GREEN`
-                                : 'RED BLINK ALARM'
+                                ? `Move Here (Spot ${activeSlotNumber})`
+                                : 'Wrong-Spot Alert'
                               : isZoneLit
-                              ? `SLOT #${activeSlotNumber} GREEN + GRADIENT`
-                              : 'LED STANDBY'}
+                              ? `Spot ${activeSlotNumber} Lit`
+                              : 'Ready'}
                           </span>
                         </div>
                       </div>

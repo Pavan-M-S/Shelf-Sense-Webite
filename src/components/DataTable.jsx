@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { SWITCH_CLI_COMMANDS, formatHeapDelta, maskUid } from '../core/schemas.js';
+import { getFriendlyEventInfo } from '../core/friendlyLabels.js';
 import {
   buildCsvContent,
   buildJsonContent,
@@ -313,7 +314,13 @@ export default function DataTable({
               isTrue ? 'bg-emerald-300' : 'bg-amber-300'
             }`}
           />
-          {isTrue ? 'Active' : 'Disabled'}
+          {isTrue
+            ? collectionName === 'book_names'
+              ? 'Available'
+              : 'Active'
+            : collectionName === 'book_names'
+            ? 'Unavailable'
+            : 'Paused'}
         </span>
       );
     }
@@ -322,6 +329,27 @@ export default function DataTable({
       return (
         <span className="font-mono text-[11px] sm:text-xs text-cyan-200 bg-black/40 border border-white/10 rounded-md px-2 py-0.5 whitespace-nowrap">
           {displayValue || '—'}
+        </span>
+      );
+    }
+
+    if (col.type === 'friendlyEvent') {
+      const info = getFriendlyEventInfo(rawValue);
+      const toneClass =
+        info.tone === 'positive'
+          ? 'bg-emerald-400/15 text-emerald-300 border border-emerald-400/30'
+          : info.tone === 'alert'
+          ? 'bg-rose-500/15 text-rose-200 border border-rose-400/35'
+          : info.tone === 'info'
+          ? 'bg-cyan-400/15 text-cyan-200 border border-cyan-300/30'
+          : info.tone === 'warning'
+          ? 'bg-amber-400/15 text-amber-200 border border-amber-400/30'
+          : 'bg-white/[0.06] text-slate-200 border border-white/15';
+      return (
+        <span
+          className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap ${toneClass}`}
+        >
+          {info.label}
         </span>
       );
     }
@@ -406,14 +434,14 @@ export default function DataTable({
       const slotNum = Number(rawValue);
       if (!Number.isFinite(slotNum) || slotNum < 1) {
         return (
-          <span className="inline-flex items-center rounded-full bg-white/[0.04] border border-white/10 px-2 py-0.5 font-mono text-[10px] text-slate-400">
-            Auto
+          <span className="inline-flex items-center rounded-full bg-white/[0.04] border border-white/10 px-2 py-0.5 text-[11px] text-slate-400">
+            {readOnly ? 'Any' : 'Auto'}
           </span>
         );
       }
       return (
-        <span className="inline-flex items-center rounded-full bg-cyan-400/15 border border-cyan-300/35 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-cyan-200 whitespace-nowrap">
-          Slot #{slotNum}
+        <span className="inline-flex items-center rounded-full bg-cyan-400/15 border border-cyan-300/35 px-2.5 py-0.5 text-[11px] font-semibold text-cyan-200 whitespace-nowrap">
+          {readOnly ? `Spot ${slotNum}` : `Slot #${slotNum}`}
         </span>
       );
     }
@@ -492,7 +520,11 @@ export default function DataTable({
                 setSearchQuery(e.target.value);
                 setPage(1);
               }}
-              placeholder="Search UID, title, student, command, note..."
+              placeholder={
+                readOnly
+                  ? 'Search books, students, or notes...'
+                  : 'Search UID, title, student, command, note...'
+              }
               className="w-full rounded-xl bg-black/50 border border-white/15 pl-10 pr-9 py-2 text-xs sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-cyan-400/60"
             />
             {searchQuery && (
@@ -510,68 +542,72 @@ export default function DataTable({
             )}
           </div>
 
-          {/* Right Viewing Controls */}
+          {/* Right Viewing Controls (simplified in public read-only view) */}
           <div className="flex flex-wrap items-center gap-2 relative">
-            {/* Density Switcher */}
-            <button
-              type="button"
-              onClick={() =>
-                setDensity((d) => (d === 'compact' ? 'comfortable' : 'compact'))
-              }
-              title="Toggle row spacing density"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-white/[0.05] border border-white/15 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-white/10 transition-colors"
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5 text-cyan-300" />
-              <span>{density === 'compact' ? 'Compact' : 'Comfortable'}</span>
-            </button>
+            {!readOnly && (
+              <>
+                {/* Density Switcher */}
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDensity((d) => (d === 'compact' ? 'comfortable' : 'compact'))
+                  }
+                  title="Toggle row spacing density"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-white/[0.05] border border-white/15 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-white/10 transition-colors"
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5 text-cyan-300" />
+                  <span>{density === 'compact' ? 'Compact' : 'Comfortable'}</span>
+                </button>
 
-            {/* Column Visibility Picker */}
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setColumnMenuOpen((v) => !v)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-white/[0.05] border border-white/15 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-white/10 transition-colors"
-              >
-                <Columns3 className="h-3.5 w-3.5 text-cyan-300" />
-                <span>Columns ({activeColumns.length}/{columns.length})</span>
-              </button>
+                {/* Column Visibility Picker */}
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setColumnMenuOpen((v) => !v)}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-white/[0.05] border border-white/15 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-white/10 transition-colors"
+                  >
+                    <Columns3 className="h-3.5 w-3.5 text-cyan-300" />
+                    <span>Columns ({activeColumns.length}/{columns.length})</span>
+                  </button>
 
-              {columnMenuOpen && (
-                <div className="liquid-glass-strong liquid-glass-dialog absolute right-0 mt-2 w-56 rounded-2xl p-3 z-30 space-y-1.5">
-                  <div className="flex items-center justify-between pb-1.5 mb-1 border-b border-white/10">
-                    <span className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
-                      Visible Columns
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setColumnMenuOpen(false)}
-                      className="text-slate-400 hover:text-white"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                  <div className="max-h-60 overflow-y-auto space-y-1">
-                    {columns.map((col) => {
-                      const checked = visibleCols[col.key] !== false;
-                      return (
-                        <label
-                          key={col.key}
-                          className="flex items-center gap-2 rounded-lg px-2 py-1 text-xs text-slate-200 hover:bg-white/10 cursor-pointer"
+                  {columnMenuOpen && (
+                    <div className="liquid-glass-strong liquid-glass-dialog absolute right-0 mt-2 w-56 rounded-2xl p-3 z-30 space-y-1.5">
+                      <div className="flex items-center justify-between pb-1.5 mb-1 border-b border-white/10">
+                        <span className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
+                          Visible Columns
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setColumnMenuOpen(false)}
+                          className="text-slate-400 hover:text-white"
                         >
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() => toggleColumn(col.key)}
-                            className="rounded border-white/30 bg-black/50 text-cyan-400 focus:ring-cyan-400/30"
-                          />
-                          <span>{col.label}</span>
-                        </label>
-                      );
-                    })}
-                  </div>
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                      <div className="max-h-60 overflow-y-auto space-y-1">
+                        {columns.map((col) => {
+                          const checked = visibleCols[col.key] !== false;
+                          return (
+                            <label
+                              key={col.key}
+                              className="flex items-center gap-2 rounded-lg px-2 py-1 text-xs text-slate-200 hover:bg-white/10 cursor-pointer"
+                            >
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => toggleColumn(col.key)}
+                                className="rounded border-white/30 bg-black/50 text-cyan-400 focus:ring-cyan-400/30"
+                              />
+                              <span>{col.label}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
+              </>
+            )}
 
             {enableExports && (
               <>
@@ -609,8 +645,8 @@ export default function DataTable({
             <div className="inline-flex items-center rounded-xl bg-black/40 border border-white/10 p-0.5">
               {[
                 { id: 'all', label: 'All' },
-                { id: 'true', label: 'Active: true' },
-                { id: 'false', label: 'Active: false' },
+                { id: 'true', label: readOnly ? 'Available' : 'Active: true' },
+                { id: 'false', label: readOnly ? 'Unavailable' : 'Active: false' },
               ].map((pill) => (
                 <button
                   key={pill.id}
@@ -619,7 +655,9 @@ export default function DataTable({
                     setFilters((f) => ({ ...f, active: pill.id }));
                     setPage(1);
                   }}
-                  className={`rounded-lg px-2.5 py-1 font-mono text-[11px] font-medium transition-colors ${
+                  className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                    readOnly ? '' : 'font-mono '
+                  }${
                     filters.active === pill.id
                       ? 'bg-cyan-400/20 text-cyan-200 border border-cyan-300/30'
                       : 'text-slate-400 hover:text-slate-200'
@@ -688,7 +726,7 @@ export default function DataTable({
             </select>
           )}
 
-          {facets.categories?.length > 0 && (
+          {!readOnly && facets.categories?.length > 0 && (
             <select
               aria-label="Filter by Log Category"
               value={filters.category}
@@ -707,7 +745,7 @@ export default function DataTable({
             </select>
           )}
 
-          {facets.returnStatuses?.length > 0 && (
+          {!readOnly && facets.returnStatuses?.length > 0 && (
             <select
               aria-label="Filter by Return Status"
               value={filters.returnStatus}
@@ -736,10 +774,10 @@ export default function DataTable({
               }}
               className="rounded-xl bg-black/50 border border-white/15 px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-cyan-400/60"
             >
-              <option value="all">All Event Types</option>
+              <option value="all">{readOnly ? 'All Activity Types' : 'All Event Types'}</option>
               {facets.eventTypes.map((evt) => (
                 <option key={evt} value={evt}>
-                  {evt}
+                  {readOnly ? getFriendlyEventInfo(evt).label : evt}
                 </option>
               ))}
             </select>
@@ -794,8 +832,8 @@ export default function DataTable({
             </button>
           )}
 
-          <span className="ml-auto font-mono text-[11px] text-slate-400">
-            Click header to sort • Shift+Click for multi-sort
+          <span className="ml-auto text-[11px] text-slate-400">
+            {readOnly ? 'Tap any column heading to sort' : 'Click header to sort • Shift+Click for multi-sort'}
           </span>
         </div>
       </div>
@@ -890,7 +928,7 @@ export default function DataTable({
                 })}
 
                 <th className="px-4 py-3 font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-300 text-right whitespace-nowrap">
-                  {readOnly ? 'Inspect' : 'Actions'}
+                  {readOnly ? 'Details' : 'Actions'}
                 </th>
               </tr>
             </thead>
@@ -900,9 +938,9 @@ export default function DataTable({
                 <tr>
                   <td
                     colSpan={activeColumns.length + (readOnly ? 1 : 2)}
-                    className="px-6 py-10 text-center text-xs font-mono text-slate-400"
+                    className="px-6 py-10 text-center text-xs text-slate-400"
                   >
-                    Streaming live Cloud Firestore snapshot...
+                    {readOnly ? 'Loading live library updates...' : 'Streaming live Cloud Firestore snapshot...'}
                   </td>
                 </tr>
               ) : processed.pageRows.length === 0 ? (
@@ -963,11 +1001,11 @@ export default function DataTable({
                             <button
                               type="button"
                               onClick={() => onInspectRow(row)}
-                              title="View Raw JSON / State Inspector"
-                              className="inline-flex items-center gap-1 rounded-lg bg-white/[0.05] border border-white/10 px-2.5 py-1 font-mono text-[11px] text-cyan-200 hover:bg-cyan-400/15 hover:border-cyan-300/35 transition-colors"
+                              title={readOnly ? 'View details' : 'View Raw JSON / State Inspector'}
+                              className="inline-flex items-center gap-1 rounded-lg bg-white/[0.05] border border-white/10 px-2.5 py-1 text-[11px] font-medium text-cyan-200 hover:bg-cyan-400/15 hover:border-cyan-300/35 transition-colors"
                             >
-                              <FileJson className="h-3.5 w-3.5" />
-                              <span className="hidden sm:inline">JSON</span>
+                              {!readOnly && <FileJson className="h-3.5 w-3.5" />}
+                              <span>{readOnly ? 'Details' : 'JSON'}</span>
                             </button>
                           )}
 
