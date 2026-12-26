@@ -114,6 +114,7 @@ Shelf Sense Web/
 Since `src/config/secrets.local.js` is gitignored, configure every key from `.env.example` in your hosting provider's **Environment Variables** and redeploy:
 - `VITE_ADMIN_PASSCODE`, `VITE_ADMIN_SESSION_TIMEOUT_MINUTES`
 - `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_FIREBASE_APP_ID`, `VITE_FIREBASE_MEASUREMENT_ID`, `VITE_FIRESTORE_REGION`
+- **Local Analytics Behavior:** Firebase Analytics is automatically skipped on `localhost`, `127.0.0.1`, `::1`, and `*.local` to prevent HTTP `400` config/installations errors during local development and previews. Set `VITE_ENABLE_ANALYTICS=true` if you explicitly want Analytics enabled locally.
 
 ---
 
