@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, BookMarked, CheckCircle2, Layers, ShieldAlert, Sparkles } from 'lucide-react';
+import { BookMarked, CheckCircle2, Layers, ShieldAlert, Sparkles } from 'lucide-react';
 
 import { formatLocationSummary } from '../core/friendlyLabels.js';
 
@@ -20,24 +20,9 @@ function getLedRole(index) {
   return { type: 'gap', slot: null };
 }
 
-function getLedPixelPresentation(index, { targetSlot, isZoneLit, isWrongShelfSim }) {
+function getLedPixelPresentation(index, { targetSlot, isZoneLit }) {
   const [start, end] = SLOT_LED_RANGES[targetSlot] || SLOT_LED_RANGES[1];
   const isTargetLed = isZoneLit && index >= start && index <= end;
-
-  if (isWrongShelfSim) {
-    if (isTargetLed) {
-      return {
-        className: 'shelf-led-target-green',
-        style: undefined,
-        title: `Spot ${targetSlot} — Target light (solid green)`,
-      };
-    }
-    return {
-      className: 'shelf-led-wrong-blink',
-      style: undefined,
-      title: `Wrong-spot alert light (blinking red)`,
-    };
-  }
 
   if (isZoneLit) {
     if (isTargetLed) {
@@ -76,16 +61,14 @@ function getLedPixelPresentation(index, { targetSlot, isZoneLit, isWrongShelfSim
 /**
  * Interactive Visual Smart Rack Map (strictly read-only).
  * Renders physical library racks side-by-side with shelves stacked bottom-up
- * (Shelf 1 at the bottom, Shelf 2+ above) and Firestore books standing upright
- * on each shelf bay with a 15-LED WS2812B slot gradient preview and optional
- * Wrong-Shelf Alert simulation (60 LEDs blinking red + target 3 LEDs green).
+ * (Shelf 1 at the bottom, Shelf 2+ above) and upright books on each shelf bay
+ * with a 15-light slot guide preview.
  */
 export default function SmartRackVisualizer({ rackGroups = [], loading = false, error = null }) {
   const [selectedRack, setSelectedRack] = useState('all');
   const [selectedBookId, setSelectedBookId] = useState(null);
   const [previewLitSlot, setPreviewLitSlot] = useState(null);
   const [previewSlotOverride, setPreviewSlotOverride] = useState(null);
-  const [wrongShelfSim, setWrongShelfSim] = useState(false);
 
   const selectedBook = useMemo(() => {
     if (!selectedBookId) return null;
@@ -99,25 +82,17 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false, 
   }, [rackGroups, selectedBookId]);
 
   useEffect(() => {
-    if (!previewLitSlot || wrongShelfSim) return undefined;
+    if (!previewLitSlot) return undefined;
     const timer = setTimeout(() => {
       setPreviewLitSlot(null);
     }, 5000);
     return () => clearTimeout(timer);
-  }, [previewLitSlot, wrongShelfSim]);
+  }, [previewLitSlot]);
 
   const visibleRacks = useMemo(() => {
     if (selectedRack === 'all') return rackGroups;
     return rackGroups.filter((group) => String(group.rack) === String(selectedRack));
   }, [rackGroups, selectedRack]);
-
-  const defaultTargetSlotKey = useMemo(() => {
-    if (selectedBook) return `${selectedBook.rack}-${selectedBook.shelf}`;
-    const firstRack = rackGroups[0];
-    const firstShelf = firstRack?.shelves?.[0];
-    if (firstRack && firstShelf) return `${firstRack.rack}-${firstShelf.shelf}`;
-    return '1-1';
-  }, [rackGroups, selectedBook]);
 
   const activeSlotNumber = useMemo(() => {
     if (previewSlotOverride >= 1 && previewSlotOverride <= 3) return previewSlotOverride;
@@ -160,31 +135,7 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false, 
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            aria-pressed={wrongShelfSim}
-            onClick={() => {
-              setWrongShelfSim((prev) => {
-                const next = !prev;
-                if (next && !previewLitSlot) {
-                  setPreviewLitSlot(defaultTargetSlotKey);
-                }
-                return next;
-              });
-            }}
-            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold border transition-all ${
-              wrongShelfSim
-                ? 'bg-rose-500/30 border-rose-300/65 text-rose-100 animate-pulse'
-                : 'bg-rose-500/10 border-rose-400/30 text-rose-200 hover:bg-rose-500/20'
-            }`}
-          >
-            <AlertTriangle className="h-3.5 w-3.5" />
-            <span>
-              {wrongShelfSim ? 'Stop Alert Preview' : 'Preview Wrong-Spot Alert'}
-            </span>
-          </button>
-
+        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() => setSelectedRack('all')}
@@ -274,7 +225,6 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false, 
             <button
               type="button"
               onClick={() => {
-                setWrongShelfSim(false);
                 setPreviewLitSlot(`${selectedBook.rack}-${selectedBook.shelf}`);
               }}
               className="inline-flex items-center gap-1.5 rounded-full bg-emerald-400/20 border border-emerald-300/40 px-3.5 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-400/30 transition-colors"
@@ -339,10 +289,7 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false, 
                 <div className="shelf-cabinet rounded-2xl border-2 border-white/20 bg-[#050d14]/90 shadow-glass-lg overflow-hidden divide-y-2 divide-white/20">
                   {bottomUpShelves.map((shelfGroup) => {
                     const slotKey = `${rackGroup.rack}-${shelfGroup.shelf}`;
-                    const isZoneLit =
-                      wrongShelfSim
-                        ? (previewLitSlot || defaultTargetSlotKey) === slotKey
-                        : previewLitSlot === slotKey;
+                    const isZoneLit = previewLitSlot === slotKey;
                     const bookCount = shelfGroup.books.length;
                     const isDense = bookCount >= 5;
 
@@ -350,9 +297,7 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false, 
                       <div
                         key={slotKey}
                         className={`relative px-3.5 sm:px-4 pt-7 pb-3 transition-all duration-300 ${
-                          wrongShelfSim
-                            ? 'shelf-bay-wrong-alert'
-                            : isZoneLit
+                          isZoneLit
                             ? 'shelf-bay-lit'
                             : 'shelf-bay-idle bg-gradient-to-b from-white/[0.03] to-black/25'
                         }`}
@@ -366,7 +311,6 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false, 
                             const pixel = getLedPixelPresentation(ledIdx, {
                               targetSlot: activeSlotNumber,
                               isZoneLit,
-                              isWrongShelfSim: wrongShelfSim,
                             });
                             return (
                               <span
@@ -468,27 +412,13 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false, 
                           </div>
                           <span
                             className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-[10px] font-semibold ${
-                              wrongShelfSim
-                                ? isZoneLit
-                                  ? 'bg-rose-500/25 text-rose-100 border border-rose-300/50'
-                                  : 'bg-rose-500/15 text-rose-200 border border-rose-400/35'
-                                : isZoneLit
+                              isZoneLit
                                 ? 'bg-emerald-400/20 text-emerald-200 border border-emerald-300/40'
                                 : 'bg-white/[0.04] text-slate-400 border border-white/10'
                             }`}
                           >
-                            {wrongShelfSim ? (
-                              <AlertTriangle className="h-3 w-3" />
-                            ) : (
-                              <Sparkles className="h-3 w-3" />
-                            )}
-                            {wrongShelfSim
-                              ? isZoneLit
-                                ? `Move Here (Spot ${activeSlotNumber})`
-                                : 'Wrong-Spot Alert'
-                              : isZoneLit
-                              ? `Spot ${activeSlotNumber} Lit`
-                              : 'Ready'}
+                            <Sparkles className="h-3 w-3" />
+                            {isZoneLit ? `Spot ${activeSlotNumber} Lit` : 'Ready'}
                           </span>
                         </div>
                       </div>

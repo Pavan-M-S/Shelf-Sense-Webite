@@ -337,7 +337,7 @@ describe('UI Components & Pages SSR Smoke Checks', () => {
     expect(rackHtml).toContain('>Shelf 1<');
     expect(rackHtml).toContain('>Shelf 2<');
     expect(rackHtml).toContain('Spot 1');
-    expect(rackHtml).toContain('Preview Wrong-Spot Alert');
+    expect(rackHtml).not.toContain('Preview Wrong-Spot Alert');
     expect(rackHtml).toContain('data-led-index="0"');
     expect(rackHtml).toContain('data-led-index="14"');
     expect(rackHtml).not.toContain('book_names');
