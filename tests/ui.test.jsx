@@ -373,19 +373,56 @@ describe('UI Components & Pages SSR Smoke Checks', () => {
     expect(rackHtml).toContain('>Shelf 1<');
     expect(rackHtml).toContain('Rack 2 (Top)');
     expect(rackHtml).toContain('Rack 1 (Bottom)');
-    expect(rackHtml).toContain('30 Lights (2 × 15)');
+    expect(rackHtml).toContain('Book IDs 1–3');
+    expect(rackHtml).toContain('Book IDs 4–6');
     expect(rackHtml).toContain('#1');
+    expect(rackHtml).toContain('#4');
     expect(rackHtml).toContain('Spot 1');
+    expect(rackHtml).toContain('Open spot');
     expect(rackHtml).not.toContain('Preview Wrong-Spot Alert');
-    expect(rackHtml).toContain('data-led-index="0"');
-    expect(rackHtml).toContain('data-led-index="14"');
-    expect(rackHtml).toContain('flex-wrap');
-    expect(rackHtml).toContain('min-w-[84px]');
+    expect(rackHtml).not.toContain('30 Lights');
+    expect(rackHtml).not.toContain('Show Light');
+    expect(rackHtml).not.toContain('data-led-index=');
+    expect(rackHtml).not.toContain('>Ready<');
     expect(rackHtml).not.toContain('book_names');
+
     const cabinetHtml = rackHtml.slice(rackHtml.indexOf('shelf-cabinet'));
     expect(cabinetHtml.indexOf('>Rack 2 (Top)<')).toBeLessThan(
       cabinetHtml.indexOf('>Rack 1 (Bottom)<')
     );
+
+    // Strictly places book-id 1-3 on Rack 1 (Left/Middle/Right) and 4-6 on Rack 2
+    // even if Firestore has stale rack/shelf values, and excludes unmapped books (book7+)
+    const unsortedRackHtml = renderToStaticMarkup(
+      <SmartRackVisualizer
+        rackGroups={[
+          {
+            rack: 1,
+            shelves: [
+              {
+                shelf: 1,
+                books: [
+                  { id: 'B3', name: 'Third', bookId: 3, shelf: 1, rack: 1, active: true },
+                  { id: 'B1', name: 'First', bookId: 1, shelf: 1, rack: 1, active: true },
+                  { id: 'B2', name: 'Second', bookId: 2, shelf: 1, rack: 1, active: true },
+                  // Stale rack:1, shelf:2 on book-id 4,5,6 must still render on Rack 2 (Top)
+                  { id: 'B6', name: 'Sixth', bookId: 6, shelf: 2, rack: 1, active: true },
+                  { id: 'B4', name: 'Fourth', bookId: 4, shelf: 2, rack: 1, active: true },
+                  { id: 'B5', name: 'Fifth', bookId: 5, shelf: 2, rack: 1, active: true },
+                  { id: 'B7', name: 'ExtraUnmapped', bookId: null, shelf: 1, rack: 2, active: true },
+                ],
+              },
+            ],
+          },
+        ]}
+      />
+    );
+    const orderedIds = Array.from(unsortedRackHtml.matchAll(/data-book-id="(\d+)"/g)).map(
+      (m) => m[1]
+    );
+    expect(orderedIds).toEqual(['4', '5', '6', '1', '2', '3']);
+    expect(unsortedRackHtml).not.toContain('ExtraUnmapped');
+    expect(unsortedRackHtml).toContain('1 other catalogue book is not assigned to a spot on Shelf 1');
 
     const modalHtml = renderToStaticMarkup(
       <PasscodeModal

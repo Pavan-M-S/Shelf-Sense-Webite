@@ -1207,7 +1207,7 @@ export default function CustomerShowcase({
                     Live Shelf Map &amp; Book Availability
                   </h1>
                   <p className="text-xs sm:text-sm text-slate-300 max-w-2xl">
-                    See every book on the shelf right now, tap a book to preview its glowing spot, and check recent returns in real time.
+                    See where every book belongs on Shelf 1 (book IDs 1–6), tap a book for details, and check recent returns in real time.
                   </p>
                 </div>
                 <button
