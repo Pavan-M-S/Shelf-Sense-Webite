@@ -444,20 +444,13 @@ export default function DataTable({
           </span>
         );
       }
-      const isMismatch =
-        row.active && (Number(row.shelf) !== sw.shelf || Number(row.rack) !== sw.rack);
       return (
         <span
           title={`${sw.docId} • GPIO ${sw.pin} • S${sw.shelf} R${sw.rack} Spot ${sw.slot} • LEDs ${sw.ledRange}`}
-          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-[10px] font-semibold whitespace-nowrap border ${
-            isMismatch
-              ? 'bg-amber-400/15 text-amber-200 border-amber-400/35'
-              : 'bg-emerald-400/15 text-emerald-300 border-emerald-400/35'
-          }`}
+          className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-[10px] font-semibold whitespace-nowrap border bg-emerald-400/15 text-emerald-300 border-emerald-400/35"
         >
           <span>{sw.docId}</span>
           <span className="opacity-75">• G{sw.pin}</span>
-          {isMismatch && <span className="text-amber-300">⚠</span>}
         </span>
       );
     }

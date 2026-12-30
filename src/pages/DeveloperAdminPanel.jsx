@@ -434,22 +434,11 @@ export default function DeveloperAdminPanel({
           }
           if (activeTab === COLLECTION_NAMES.BOOKS && col.key === 'switchMap') {
             const matched = getHardcodedSwitchForBookId(editDraft.bookId);
-            const mismatch =
-              matched &&
-              Boolean(editDraft.active) &&
-              (Number(editDraft.shelf) !== matched.shelf || Number(editDraft.rack) !== matched.rack);
             return (
               <td key={col.key} className="px-4 py-2.5 whitespace-nowrap">
                 {matched ? (
-                  <span
-                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold ${
-                      mismatch
-                        ? 'bg-amber-400/15 border-amber-400/40 text-amber-200'
-                        : 'bg-emerald-400/15 border-emerald-400/35 text-emerald-200'
-                    }`}
-                  >
+                  <span className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold bg-emerald-400/15 border-emerald-400/35 text-emerald-200">
                     {matched.docId} • G{matched.pin}
-                    {mismatch ? ' ⚠' : ''}
                   </span>
                 ) : (
                   <span className="font-mono text-[10px] text-slate-500">Unmapped</span>
