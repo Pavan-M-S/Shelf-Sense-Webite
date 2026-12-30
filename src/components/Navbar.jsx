@@ -38,7 +38,7 @@ const PUBLIC_SECTIONS = [
     label: 'Live Library',
     icon: Cpu,
     items: [
-      { anchor: 'smart-rack', title: 'Interactive Shelf Map', desc: 'Tap any book to light up its spot' },
+      { anchor: 'smart-rack', title: 'Interactive Shelf Map', desc: 'Browse Shelf 1 by book ID (1–6)' },
       { anchor: 'live-insights', title: 'Quick Summary', desc: 'Availability, racks & recent activity' },
       { anchor: 'live-catalogue', title: 'Books & Activity', desc: 'Search books, returns & members' },
       { anchor: 'capabilities', title: 'Key Features', desc: 'What keeps ShelfSense reliable daily' },
