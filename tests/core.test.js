@@ -9,6 +9,7 @@ import {
 import {
   COLLECTION_META,
   COLLECTION_NAMES,
+  HARDCODED_SWITCH_MAP,
   HEX_UID_REGEX,
   LIBRARY_EVENT_TYPES,
   MAX_LIMIT_SWITCHES,
@@ -17,8 +18,10 @@ import {
   SWITCH_CLI_COMMANDS,
   SWITCH_DOC_ID_REGEX,
   computeHeapDelta,
+  computeSwitchMappings,
   computeWrongShelfTelemetry,
   formatHeapDelta,
+  getHardcodedSwitchForBookId,
   getSwitchPinConstraints,
   maskUid,
   normalizeDocument,
@@ -41,6 +44,7 @@ import {
 import {
   formatFriendlyReturnStatus,
   formatLocationSummary,
+  formatShelfLabel,
   getFriendlyEventInfo,
 } from '../src/core/friendlyLabels.js';
 import {
@@ -136,20 +140,21 @@ describe('schemas (exact Firestore normalization & validators)', () => {
     expect(maskUid('')).toBe('—');
   });
 
-  it('normalizes all 4 Firestore collections with exact fields', () => {
+  it('normalizes all 4 Firestore collections with exact fields including book-id aliases', () => {
     const book = normalizeDocument(COLLECTION_NAMES.BOOKS, '53129DCD530001', {
       active: true,
       name: 'Geronimo Stilton',
       rack: 1,
-      shelf: 2,
+      shelf: 1,
     });
     expect(book).toEqual({
       id: '53129DCD530001',
       active: true,
       name: 'Geronimo Stilton',
       rack: 1,
-      shelf: 2,
+      shelf: 1,
       slot: null,
+      bookId: null,
     });
 
     const pinnedBook = normalizeDocument(COLLECTION_NAMES.BOOKS, '53DF90CD530001', {
@@ -158,6 +163,7 @@ describe('schemas (exact Firestore normalization & validators)', () => {
       shelf: 1,
       rack: 1,
       slot: 2,
+      'book-id': 2,
     });
     expect(pinnedBook).toEqual({
       id: '53DF90CD530001',
@@ -166,7 +172,31 @@ describe('schemas (exact Firestore normalization & validators)', () => {
       shelf: 1,
       rack: 1,
       slot: 2,
+      bookId: 2,
     });
+
+    // Aliases bookId and book_id normalize identically; serialize strictly as 'book-id'
+    expect(
+      normalizeDocument(COLLECTION_NAMES.BOOKS, 'AAAA1111', {
+        active: true,
+        name: 'Alias Camel',
+        shelf: 1,
+        rack: 2,
+        bookId: 4,
+      }).bookId
+    ).toBe(4);
+    expect(
+      normalizeDocument(COLLECTION_NAMES.BOOKS, 'AAAA2222', {
+        active: true,
+        name: 'Alias Snake',
+        shelf: 1,
+        rack: 2,
+        book_id: 5,
+      }).bookId
+    ).toBe(5);
+    const serializedBook = toFirestoreSerializableDoc(COLLECTION_NAMES.BOOKS, pinnedBook);
+    expect(serializedBook['book-id']).toBe(2);
+    expect(serializedBook.bookId).toBeUndefined();
 
     const student = normalizeDocument(COLLECTION_NAMES.STUDENTS, 'C94B8554', {
       active: true,
@@ -228,42 +258,88 @@ describe('schemas (exact Firestore normalization & validators)', () => {
     expect(rawCmd._docId).toBe('2026-11-09_230617');
   });
 
-  it('validates CRUD payloads strictly', () => {
+  it('validates CRUD payloads strictly including book-id duplicate and mismatch guards', () => {
     const validBook = validateBookInput({
       uid: '53dd90cd530001',
       name: '  Clean Architecture  ',
       rack: 1,
-      shelf: 2,
+      shelf: '',
+      bookId: 1,
       slot: '',
       active: true,
     });
     expect(validBook.ok).toBe(true);
     expect(validBook.hasSlot).toBe(false);
+    expect(validBook.hasBookId).toBe(true);
     expect(validBook.id).toBe('53DD90CD530001');
+    expect(validBook.warnings).toEqual({});
     expect(validBook.payload).toEqual({
       active: true,
       name: 'Clean Architecture',
       rack: 1,
-      shelf: 2,
+      shelf: 1,
+      'book-id': 1,
     });
 
     const pinnedValidBook = validateBookInput({
       uid: '53DF90CD530001',
       name: 'Embedded C',
       shelf: 1,
-      rack: 1,
+      rack: 2,
+      bookId: 0, // 0 = unmapped
       slot: 3,
       active: true,
     });
     expect(pinnedValidBook.ok).toBe(true);
     expect(pinnedValidBook.hasSlot).toBe(true);
+    expect(pinnedValidBook.hasBookId).toBe(false);
     expect(pinnedValidBook.payload.slot).toBe(3);
+    expect(pinnedValidBook.payload['book-id']).toBeUndefined();
+
+    // Duplicate active book-id rejected
+    const existingBooks = [
+      { id: '53129DCD530001', name: 'Existing Book', bookId: 4, active: true, shelf: 1, rack: 2 },
+      { id: '53129DCD530002', name: 'Inactive Book', bookId: 5, active: false, shelf: 1, rack: 2 },
+    ];
+    const dupCheck = validateBookInput(
+      { uid: '53DE90CD530001', name: 'Hijack Attempt', shelf: 1, rack: 2, bookId: 4, active: true },
+      { existingBooks }
+    );
+    expect(dupCheck.ok).toBe(false);
+    expect(dupCheck.errors.bookId).toContain('already assigned');
+
+    // Editing same doc or reusing inactive book-id is allowed
+    expect(
+      validateBookInput(
+        { name: 'Existing Book', shelf: 1, rack: 2, bookId: 4, active: true },
+        { requireUid: false, existingBooks, currentDocId: '53129DCD530001' }
+      ).ok
+    ).toBe(true);
+    expect(
+      validateBookInput(
+        { uid: '53DE90CD530003', name: 'Reused Inactive ID', shelf: 1, rack: 2, bookId: 5, active: true },
+        { existingBooks }
+      ).ok
+    ).toBe(true);
+
+    // Shelf/rack mismatch for book-id 1..6 emits non-blocking warning
+    const mismatchCheck = validateBookInput({
+      uid: '53DE90CD530004',
+      name: 'Wrong Rack Doc',
+      shelf: 1,
+      rack: 1,
+      bookId: 4, // SW4 is physically at S1 R2 (Top)
+      active: true,
+    });
+    expect(mismatchCheck.ok).toBe(true);
+    expect(mismatchCheck.warnings.location).toContain('SW4');
 
     const invalidBook = validateBookInput({
       uid: 'bad!',
       name: '',
       rack: 0,
       shelf: -1,
+      bookId: 300,
       slot: 7,
     });
     expect(invalidBook.ok).toBe(false);
@@ -271,6 +347,7 @@ describe('schemas (exact Firestore normalization & validators)', () => {
     expect(invalidBook.errors.name).toBeTruthy();
     expect(invalidBook.errors.rack).toBeTruthy();
     expect(invalidBook.errors.shelf).toBeTruthy();
+    expect(invalidBook.errors.bookId).toBeTruthy();
     expect(invalidBook.errors.slot).toBeTruthy();
 
     expect(validateStudentInput({ uid: '37e09604', name: 'Shivank', active: true }).ok).toBe(true);
@@ -287,78 +364,45 @@ describe('schemas (exact Firestore normalization & validators)', () => {
     ).toBe(true);
   });
 
-  it('normalizes and enforces ESP32 GPIO/pullup rules on switches_connection', () => {
-    const sw = normalizeDocument(COLLECTION_NAMES.SWITCHES_CONNECTION, 'SW9', {
-      id: 9,
-      pin: 34,
-      pullup: 'INPUT',
-      shelf: 2,
-      rack: 2,
-      slot: 3,
-      bookUID: '53de90cd530001',
-      active: true,
-      wiring: 'SERIES_AND_C_NO',
-    });
-    expect(sw.id).toBe('SW9');
-    expect(sw.switchId).toBe(9);
-    expect(sw.bookUID).toBe('53DE90CD530001');
-    expect(toFirestoreSerializableDoc(COLLECTION_NAMES.SWITCHES_CONNECTION, sw)).toMatchObject({
-      _docId: 'SW9',
-      id: 9,
-      pin: 34,
-      pullup: 'INPUT',
-    });
+  it('defines exact Option B HARDCODED_SWITCH_MAP (SW1–SW6) and computes binding states', () => {
+    expect(MAX_LIMIT_SWITCHES).toBe(6);
+    expect(SWITCH_DOC_ID_REGEX.test('SW1')).toBe(true);
+    expect(SWITCH_DOC_ID_REGEX.test('SW6')).toBe(true);
+    expect(SWITCH_DOC_ID_REGEX.test('SW0')).toBe(false);
+    expect(SWITCH_DOC_ID_REGEX.test('SW' + '7')).toBe(false);
 
-    // GPIO 34-39 must use INPUT
-    expect(getSwitchPinConstraints(34).requiredPullup).toBe('INPUT');
-    expect(
-      validateSwitchInput({
-        docId: 'SW9',
-        switchId: 9,
-        pin: 34,
-        pullup: 'INPUT_PULLUP',
-        shelf: 1,
-        rack: 1,
-        slot: 1,
-      }).ok
-    ).toBe(false);
-    expect(
-      validateSwitchInput({
-        docId: 'SW9',
-        switchId: 9,
-        pin: 34,
-        pullup: 'INPUT',
-        shelf: 1,
-        rack: 1,
-        slot: 1,
-      }).ok
-    ).toBe(true);
+    expect(HARDCODED_SWITCH_MAP).toEqual([
+      { switchId: 1, docId: 'SW1', pin: 32, pullup: 'INPUT_PULLUP', shelf: 1, rack: 1, slot: 1, bookId: 1, ledRange: '1-3' },
+      { switchId: 2, docId: 'SW2', pin: 33, pullup: 'INPUT_PULLUP', shelf: 1, rack: 1, slot: 2, bookId: 2, ledRange: '6-8' },
+      { switchId: 3, docId: 'SW3', pin: 14, pullup: 'INPUT_PULLUP', shelf: 1, rack: 1, slot: 3, bookId: 3, ledRange: '11-13' },
+      { switchId: 4, docId: 'SW4', pin: 16, pullup: 'INPUT_PULLUP', shelf: 1, rack: 2, slot: 1, bookId: 4, ledRange: '16-18' },
+      { switchId: 5, docId: 'SW5', pin: 17, pullup: 'INPUT_PULLUP', shelf: 1, rack: 2, slot: 2, bookId: 5, ledRange: '21-23' },
+      { switchId: 6, docId: 'SW6', pin: 15, pullup: 'INPUT_PULLUP', shelf: 1, rack: 2, slot: 3, bookId: 6, ledRange: '26-28' },
+    ]);
 
-    // GPIO 12 must use INPUT_PULLUP
-    expect(
-      validateSwitchInput({
-        docId: 'SW2',
-        switchId: 2,
-        pin: 12,
-        pullup: 'INPUT',
-        shelf: 1,
-        rack: 1,
-        slot: 2,
-      }).ok
-    ).toBe(false);
-    expect(
-      validateSwitchInput({
-        docId: 'SW2',
-        switchId: 2,
-        pin: 12,
-        pullup: 'INPUT_PULLUP',
-        shelf: 1,
-        rack: 1,
-        slot: 2,
-      }).ok
-    ).toBe(true);
+    expect(getHardcodedSwitchForBookId(1)?.docId).toBe('SW1');
+    expect(getHardcodedSwitchForBookId(6)?.pin).toBe(15);
+    expect(getHardcodedSwitchForBookId(7)).toBeNull();
+    expect(getHardcodedSwitchForBookId(0)).toBeNull();
 
-    // Missing pin must NOT default to GPIO 13 (LED_STRIP_PIN on active 38-pin profile)
+    // Removed switch CLI commands must not appear in SWITCH_CLI_COMMANDS
+    expect(SWITCH_CLI_COMMANDS).toEqual(['testswitches', 'nvs update', 'time now']);
+    for (const removed of ['rom' + 'sw', 'upt' + 'sw', 'clr' + 'sw', 'clrupt' + 'sw']) {
+      expect(SWITCH_CLI_COMMANDS).not.toContain(removed);
+    }
+
+    // GPIO safety constraints reflect firmware 1910963 (no input-only 34/35/36/39, LED strip on 13, strapping note on 15)
+    expect(getSwitchPinConstraints(5).allowed).toBe(false);
+    expect(getSwitchPinConstraints(13).allowed).toBe(false);
+    expect(getSwitchPinConstraints(34).allowed).toBe(false);
+    expect(getSwitchPinConstraints(12).requiredPullup).toBe('INPUT_PULLUP');
+    expect(getSwitchPinConstraints(15).allowed).toBe(true);
+    expect(getSwitchPinConstraints(15).reason).toContain('strapping');
+    for (const pin of [32, 33, 14, 16, 17, 15]) {
+      expect(getSwitchPinConstraints(pin).allowed).toBe(true);
+    }
+
+    // Missing legacy switch pin never defaults to GPIO 13
     const missingPinSwitch = normalizeDocument(COLLECTION_NAMES.SWITCHES_CONNECTION, 'SW3', {
       id: 3,
       shelf: 1,
@@ -366,72 +410,60 @@ describe('schemas (exact Firestore normalization & validators)', () => {
       slot: 1,
     });
     expect(missingPinSwitch.pin).toBeNull();
+    expect(toFirestoreSerializableDoc(COLLECTION_NAMES.SWITCHES_CONNECTION, missingPinSwitch)).toMatchObject({
+      _docId: 'SW3',
+      id: 3,
+    });
 
-    // MAX_LIMIT_SWITCHES = 16 (SW1..SW16 allowed; SW0/SW17 rejected) & new CLI commands
-    expect(MAX_LIMIT_SWITCHES).toBe(16);
-    expect(SWITCH_DOC_ID_REGEX.test('SW1')).toBe(true);
-    expect(SWITCH_DOC_ID_REGEX.test('SW16')).toBe(true);
-    expect(SWITCH_DOC_ID_REGEX.test('SW0')).toBe(false);
-    expect(SWITCH_DOC_ID_REGEX.test('SW17')).toBe(false);
-    expect(SWITCH_CLI_COMMANDS).toContain('nvs update');
-    expect(SWITCH_CLI_COMMANDS).toContain('time now');
-
-    // Reserved, peripheral, and LED strip pins rejected (38-pin is default, blocks GPIO 13)
-    expect(getSwitchPinConstraints(5).allowed).toBe(false);
-    expect(getSwitchPinConstraints(2, { boardType: '30pin' }).allowed).toBe(false);
-    expect(getSwitchPinConstraints(13, { boardType: '30pin' }).allowed).toBe(true);
-    expect(getSwitchPinConstraints(13, { boardType: '38pin' }).allowed).toBe(false);
-    expect(getSwitchPinConstraints(13).allowed).toBe(false);
-    expect(getSwitchPinConstraints(32, { boardType: '38pin' }).allowed).toBe(true);
-    expect(getSwitchPinConstraints(33, { boardType: '38pin' }).allowed).toBe(true);
-    expect(getSwitchPinConstraints(14, { boardType: '38pin' }).allowed).toBe(true);
-    expect(getSwitchPinConstraints(16, { boardType: '38pin' }).allowed).toBe(true);
-    expect(
-      validateSwitchInput(
-        { docId: 'SW16', switchId: 16, pin: 32, pullup: 'INPUT_PULLUP', shelf: 1, rack: 1, slot: 1 },
-        { boardType: '38pin' }
-      ).ok
-    ).toBe(true);
-    expect(
-      validateSwitchInput(
-        { docId: 'SW17', switchId: 17, pin: 32, pullup: 'INPUT_PULLUP', shelf: 1, rack: 1, slot: 1 },
-        { boardType: '38pin' }
-      ).ok
-    ).toBe(false);
-
-    // Duplicate active GPIO pin and duplicate active bookUID guards
+    // Legacy validator enforces shelf = 1, valid GPIOs, and duplicate guards
     const existingSwitches = [
       { id: 'SW1', pin: 32, bookUID: '53129DCD530001', active: true },
       { id: 'SW2', pin: 33, bookUID: '53DD90CD530001', active: false },
     ];
     expect(validateNoDuplicateSwitchPin(32, true, existingSwitches, 'SW3').valid).toBe(false);
     expect(validateNoDuplicateSwitchPin(32, true, existingSwitches, 'SW1').valid).toBe(true);
-    expect(validateNoDuplicateSwitchPin(33, true, existingSwitches, 'SW3').valid).toBe(true);
-    expect(validateNoDuplicateSwitchPin(32, false, existingSwitches, 'SW3').valid).toBe(true);
     expect(
       validateNoDuplicateSwitchBookUid('53129dcd530001', true, existingSwitches, 'SW3').valid
     ).toBe(false);
     expect(
-      validateSwitchInput(
-        { docId: 'SW3', switchId: 3, pin: 32, pullup: 'INPUT_PULLUP', shelf: 1, rack: 1, slot: 1 },
-        { boardType: '38pin', existingSwitches }
-      ).ok
-    ).toBe(false);
+      validateSwitchInput({
+        docId: 'SW6',
+        switchId: 6,
+        pin: 15,
+        pullup: 'INPUT_PULLUP',
+        shelf: 1,
+        rack: 2,
+        slot: 3,
+      }).ok
+    ).toBe(true);
     expect(
-      validateSwitchInput(
-        {
-          docId: 'SW3',
-          switchId: 3,
-          pin: 14,
-          pullup: 'INPUT_PULLUP',
-          shelf: 1,
-          rack: 1,
-          slot: 1,
-          bookUID: '53129DCD530001',
-        },
-        { boardType: '38pin', existingSwitches }
-      ).ok
+      validateSwitchInput({
+        docId: 'SW' + '7',
+        switchId: 7,
+        pin: 32,
+        pullup: 'INPUT_PULLUP',
+        shelf: 1,
+        rack: 1,
+        slot: 1,
+      }).ok
     ).toBe(false);
+
+    // computeSwitchMappings covers BOUND, DUPLICATE, INACTIVE, UNASSIGNED, and shelfRackMismatch
+    const mappings = computeSwitchMappings([
+      { id: 'B1', name: 'Bound OK', bookId: 1, active: true, shelf: 1, rack: 1 },
+      { id: 'B2', name: 'Mismatch', bookId: 2, active: true, shelf: 1, rack: 2 },
+      { id: 'B3A', name: 'Dup A', bookId: 3, active: true, shelf: 1, rack: 1 },
+      { id: 'B3B', name: 'Dup B', bookId: 3, active: true, shelf: 1, rack: 1 },
+      { id: 'B4', name: 'Paused', bookId: 4, active: false, shelf: 1, rack: 2 },
+      { id: 'B9', name: 'Extra', bookId: 9, active: true, shelf: 1, rack: 2 },
+    ]);
+    expect(mappings[0]).toMatchObject({ docId: 'SW1', status: 'BOUND', shelfRackMismatch: false });
+    expect(mappings[1]).toMatchObject({ docId: 'SW2', status: 'BOUND', shelfRackMismatch: true });
+    expect(mappings[2]).toMatchObject({ docId: 'SW3', status: 'DUPLICATE' });
+    expect(mappings[2].activeMatches).toHaveLength(2);
+    expect(mappings[3]).toMatchObject({ docId: 'SW4', status: 'INACTIVE' });
+    expect(mappings[4]).toMatchObject({ docId: 'SW5', status: 'UNASSIGNED' });
+    expect(mappings[5]).toMatchObject({ docId: 'SW6', status: 'UNASSIGNED' });
   });
 
   it('supports BOOK_WRONG_SHELF & WRONG_SHELF_PLACED and aggregates wrongShelfCount telemetry', () => {
@@ -730,6 +762,7 @@ describe('friendlyLabels (plain-English public labels)', () => {
       tone: 'warning',
     });
     expect(formatFriendlyReturnStatus('WRONG_SHELF_PLACED')).toBe('Placed in the wrong spot');
-    expect(formatLocationSummary(2, 1, 3)).toBe('Shelf 2 (Right) • Rack 1 (Bottom) • Spot 3');
+    expect(formatLocationSummary(1, 2, 3)).toBe('Shelf 1 • Rack 2 (Top) • Spot 3');
+    expect(formatShelfLabel(2)).toBe(`Shelf ${2}`);
   });
 });

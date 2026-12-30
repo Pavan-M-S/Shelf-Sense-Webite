@@ -8,6 +8,8 @@ import {
 } from '../core/authGuard.js';
 import {
   COLLECTION_NAMES,
+  HARDCODED_SWITCH_MAP,
+  computeSwitchMappings,
   computeWrongShelfTelemetry,
   validateBookInput,
   validateLibraryLogUpdate,
@@ -199,7 +201,10 @@ export function useShelfAdmin(options = {}) {
   const createBook = useCallback(
     (input) =>
       runMutation(async () => {
-        const check = validateBookInput(input, { requireUid: true });
+        const check = validateBookInput(input, {
+          requireUid: true,
+          existingBooks: books.data,
+        });
         if (!check.ok) {
           const firstMsg = Object.values(check.errors)[0];
           const err = new Error(firstMsg || 'Invalid book input.');
@@ -214,15 +219,22 @@ export function useShelfAdmin(options = {}) {
   const updateBook = useCallback(
     (docId, input) =>
       runMutation(async () => {
-        const check = validateBookInput(input, { requireUid: false });
+        const check = validateBookInput(input, {
+          requireUid: false,
+          existingBooks: books.data,
+          currentDocId: docId,
+        });
         if (!check.ok) {
           const firstMsg = Object.values(check.errors)[0];
           const err = new Error(firstMsg || 'Invalid book update.');
           err.fieldErrors = check.errors;
           throw err;
         }
+        const deleteFields = [];
+        if (!check.hasSlot) deleteFields.push('slot');
+        if (!check.hasBookId) deleteFields.push('book-id');
         return books.updateDocument(docId, check.payload, {
-          deleteFields: check.hasSlot ? [] : ['slot'],
+          deleteFields,
         });
       }),
     [books, runMutation]
@@ -230,7 +242,28 @@ export function useShelfAdmin(options = {}) {
 
   const toggleBookActive = useCallback(
     (docId, currentActive) =>
-      runMutation(() => books.updateDocument(docId, { active: !currentActive })),
+      runMutation(async () => {
+        const nextActive = !currentActive;
+        if (nextActive) {
+          const target = books.data.find((b) => b.id === docId);
+          if (target && Number.isInteger(target.bookId) && target.bookId > 0) {
+            const dup = books.data.find(
+              (b) =>
+                b &&
+                b.id !== docId &&
+                b.active === true &&
+                Number(b.bookId) === target.bookId
+            );
+            if (dup) {
+              const msg = `book-id ${target.bookId} is already assigned to active book "${dup.name || dup.id}" (${dup.id}). Firmware leaves the switch unassigned on duplicate active book-id.`;
+              const err = new Error(msg);
+              err.fieldErrors = { bookId: msg };
+              throw err;
+            }
+          }
+        }
+        return books.updateDocument(docId, { active: nextActive });
+      }),
     [books, runMutation]
   );
 
@@ -470,8 +503,9 @@ export function useShelfAdmin(options = {}) {
       unsuccessfulLogs.data
     );
     const notReturnedCount = unsuccessfulLogs.data.length;
-    const totalSwitches = switches.data.length;
-    const activeSwitches = switches.data.filter((sw) => sw.active).length;
+    const switchMappings = computeSwitchMappings(books.data);
+    const totalSwitches = HARDCODED_SWITCH_MAP.length;
+    const activeSwitches = switchMappings.filter((m) => m.status === 'BOUND').length;
 
     // Group books physically by Rack -> Shelf -> sorted Books
     const rackMap = new Map();
@@ -511,7 +545,6 @@ export function useShelfAdmin(options = {}) {
     const hasError = Boolean(
       books.error ||
         students.error ||
-        switches.error ||
         libraryLogs.error ||
         commandsLog.error
     );
@@ -545,6 +578,7 @@ export function useShelfAdmin(options = {}) {
       activeStudents,
       totalSwitches,
       activeSwitches,
+      switchMappings,
       totalLibraryLogs: libraryLogs.data.length,
       totalCommandLogs: commandsLog.data.length,
       securityAlertCount,
@@ -561,7 +595,6 @@ export function useShelfAdmin(options = {}) {
         books.error ||
         students.error ||
         libraryLogs.error ||
-        switches.error ||
         commandsLog.error ||
         null,
       publicErrorMessage:

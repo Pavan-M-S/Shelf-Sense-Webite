@@ -46,10 +46,8 @@ const SIMULATION_STAGES = [
 ];
 
 const SHELF_ZONES = [
-  { label: 'Shelf 1', coords: 'Bottom Left', leds: 'Light Guide' },
-  { label: 'Shelf 2', coords: 'Bottom Right', leds: 'Light Guide' },
-  { label: 'Shelf 3', coords: 'Top Left', leds: 'Light Guide' },
-  { label: 'Shelf 4', coords: 'Top Right', leds: 'Light Guide' },
+  { rack: 2, label: 'Rack 2 (Top)', coords: 'Shelf 1 • Spots 4–6', leds: 'Light Guide' },
+  { rack: 1, label: 'Rack 1 (Bottom)', coords: 'Shelf 1 • Spots 1–3', leds: 'Light Guide' },
 ];
 
 export default function HeroBookGraphic({ telemetry }) {
@@ -86,12 +84,12 @@ export default function HeroBookGraphic({ telemetry }) {
     ? 'Offline'
     : 'Standby';
 
-  // Highlight matching live shelf zone if live log exists during GUIDE/SYNC stages
-  const resolvedZoneIdx =
+  // Highlight matching live rack zone during GUIDE/SYNC stages (Rack 2 Top or Rack 1 Bottom)
+  const resolvedRackNum =
     stage.litZone >= 0
-      ? hasLiveLog && Number(latestLog.shelf) >= 1 && Number(latestLog.shelf) <= 4
-        ? Number(latestLog.shelf) - 1
-        : stage.litZone
+      ? hasLiveLog && (Number(latestLog.rack) === 1 || Number(latestLog.rack) === 2)
+        ? Number(latestLog.rack)
+        : 1
       : -1;
 
   return (
@@ -304,13 +302,13 @@ export default function HeroBookGraphic({ telemetry }) {
             <div className="rounded-2xl bg-black/40 border border-white/10 p-3">
               <div className="flex items-center justify-between text-[10px] uppercase tracking-wider text-slate-400 mb-2">
                 <span>Shelf Guide Lights</span>
-                <span className={resolvedZoneIdx >= 0 ? 'text-emerald-300 font-medium' : 'text-slate-400'}>
-                  {resolvedZoneIdx >= 0 ? `Shelf ${resolvedZoneIdx + 1} Lit` : 'Standing By'}
+                <span className={resolvedRackNum > 0 ? 'text-emerald-300 font-medium' : 'text-slate-400'}>
+                  {resolvedRackNum > 0 ? `Rack ${resolvedRackNum} Lit` : 'Standing By'}
                 </span>
               </div>
-              <div className="grid grid-cols-2 gap-2">
-                {SHELF_ZONES.map((zone, idx) => {
-                  const isLit = idx === resolvedZoneIdx;
+              <div className="space-y-2">
+                {SHELF_ZONES.map((zone) => {
+                  const isLit = zone.rack === resolvedRackNum;
                   return (
                     <div
                       key={zone.label}
@@ -383,7 +381,7 @@ export default function HeroBookGraphic({ telemetry }) {
           </span>
           <span className="inline-flex items-center gap-1.5">
             <Volume2 className="h-3.5 w-3.5 text-emerald-300" />
-            Light &amp; chime guidance • {telemetry?.totalBooks ?? 0} books tracked
+            1 shelf • 2 racks • {telemetry?.totalBooks ?? 0} books tracked
           </span>
         </div>
       </div>

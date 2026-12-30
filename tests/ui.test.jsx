@@ -9,7 +9,11 @@ import RawDocDrawer from '../src/components/RawDocDrawer.jsx';
 import ScrollBookBackdrop from '../src/components/ScrollBookBackdrop.jsx';
 import SmartRackVisualizer from '../src/components/SmartRackVisualizer.jsx';
 import ThemeSettingsModal from '../src/components/ThemeSettingsModal.jsx';
-import { COLLECTION_COLUMNS, COLLECTION_NAMES } from '../src/core/schemas.js';
+import {
+  COLLECTION_COLUMNS,
+  COLLECTION_NAMES,
+  computeSwitchMappings,
+} from '../src/core/schemas.js';
 import CustomerShowcase from '../src/pages/CustomerShowcase.jsx';
 import DeveloperAdminPanel from '../src/pages/DeveloperAdminPanel.jsx';
 
@@ -21,14 +25,16 @@ const MOCK_BOOKS = [
     rack: 1,
     shelf: 1,
     slot: 1,
+    bookId: 1,
   },
   {
     id: '53DD90CD530001',
     active: false,
     name: 'book8',
-    rack: 1,
-    shelf: 2,
+    rack: 2,
+    shelf: 1,
     slot: null,
+    bookId: 4,
   },
 ];
 
@@ -71,8 +77,8 @@ const MOCK_LOGS_UNSUCCESSFUL = [
     bookScanStatus: 'SUCCESS',
     eventType: 'BOOK_NOT_RETURNED',
     loginTime: '2026-11-10 10:14:40',
-    rack: 1,
-    shelf: 2,
+    rack: 2,
+    shelf: 1,
     returnStatus: 'NOT_RETURNED_TIMEOUT',
     switchInfo: 'SW#1 (GPIO32 S1R1#1) -> EMPTY (18s Timeout)',
     statusNote: '18s window expired without switch activation',
@@ -90,7 +96,7 @@ const MOCK_COMMANDS = [
   {
     id: '2026-11-09_230617',
     actionSummary: 'Unrecognized command received in Serial CLI.',
-    command: 'uptsw',
+    command: 'testswitches',
     docId: '2026-11-09_230617',
     executionStatus: 'UNKNOWN_COMMAND',
     freeHeapAfter: 157760,
@@ -149,8 +155,9 @@ const MOCK_TELEMETRY = {
   activeRatio: 0.5,
   totalStudents: 2,
   activeStudents: 1,
-  totalSwitches: 1,
+  totalSwitches: 6,
   activeSwitches: 1,
+  switchMappings: computeSwitchMappings(MOCK_BOOKS),
   totalLibraryLogs: 2,
   successfulLogsCount: 1,
   unsuccessfulLogsCount: 1,
@@ -167,10 +174,11 @@ const MOCK_TELEMETRY = {
   rackGroups: [
     {
       rack: 1,
-      shelves: [
-        { shelf: 1, books: [MOCK_BOOKS[0]] },
-        { shelf: 2, books: [MOCK_BOOKS[1]] },
-      ],
+      shelves: [{ shelf: 1, books: [MOCK_BOOKS[0]] }],
+    },
+    {
+      rack: 2,
+      shelves: [{ shelf: 1, books: [MOCK_BOOKS[1]] }],
     },
   ],
   isConfigured: true,
@@ -205,6 +213,8 @@ describe('UI Components & Pages SSR Smoke Checks', () => {
     expect(aboutHtml).toContain('The ShelfSense Solution');
     expect(aboutHtml).toContain('Where ShelfSense Can Be Used');
     expect(aboutHtml).toContain('Key Advantages');
+    expect(aboutHtml).toContain('2 Racks');
+    expect(aboutHtml).toContain('1 shelf with 6 guided spots (30 lights total)');
     expect(aboutHtml).toContain('Limits &amp; How We Handle Them');
 
     const techHtml = renderToStaticMarkup(
@@ -291,16 +301,22 @@ describe('UI Components & Pages SSR Smoke Checks', () => {
     expect(adminHtml).toContain('Default Theme');
     expect(adminHtml).toContain('Add Book');
     expect(adminHtml).toContain('book_names');
+    expect(adminHtml).toContain('book-id');
     expect(adminHtml).toContain('student_names');
-    expect(adminHtml).toContain('switches_connection');
-    expect(adminHtml).toContain('Switches Connection');
+    expect(adminHtml).toContain('Firmware Switch Map');
+    expect(adminHtml).toContain('SW1–SW6 (hardcoded)');
+    expect(adminHtml).toContain('1/6');
     expect(adminHtml).toContain('library_logs/records/successful');
     expect(adminHtml).toContain('library_logs/records/unsuccessful');
     expect(adminHtml).toContain('library_logs/records/anonymous');
-    expect(adminHtml).toContain('Slot (1–3)');
     expect(adminHtml).toContain('commands-log');
     expect(adminHtml).toContain('53129DCD530001');
+    expect(adminHtml).toContain('SW1 • GPIO 32 • S1 R1 Spot 1 • LEDs 1-3');
+    expect(adminHtml).toContain('• G32');
     expect(adminHtml).toContain('0 wrong-shelf alerts');
+    expect(adminHtml).not.toContain('Add Switch');
+    expect(adminHtml).not.toContain('30-pin ESP32');
+    expect(adminHtml).not.toContain('match /switches_connection/');
   });
 
   it('renders Navbar, HeroBookGraphic, SmartRackVisualizer, PasscodeModal & Command RawDocDrawer cleanly', () => {
@@ -327,21 +343,29 @@ describe('UI Components & Pages SSR Smoke Checks', () => {
     expect(heroHtml).toContain('Live Shelf Preview');
     expect(heroHtml).toContain('SMART READER');
     expect(heroHtml).toContain('Shelf Guide Lights');
+    expect(heroHtml).toContain('Rack 2 (Top)');
+    expect(heroHtml).toContain('Rack 1 (Bottom)');
+    expect(heroHtml).toContain('1 shelf • 2 racks');
     expect(heroHtml).not.toContain('RC522');
     expect(heroHtml).not.toContain('GPIO');
 
     const rackHtml = renderToStaticMarkup(
       <SmartRackVisualizer rackGroups={MOCK_TELEMETRY.rackGroups} />
     );
-    expect(rackHtml).toContain('Rack 1');
     expect(rackHtml).toContain('>Shelf 1<');
-    expect(rackHtml).toContain('>Shelf 2<');
+    expect(rackHtml).toContain('Rack 2 (Top)');
+    expect(rackHtml).toContain('Rack 1 (Bottom)');
+    expect(rackHtml).toContain('30 Lights (2 × 15)');
+    expect(rackHtml).toContain('#1');
     expect(rackHtml).toContain('Spot 1');
     expect(rackHtml).not.toContain('Preview Wrong-Spot Alert');
     expect(rackHtml).toContain('data-led-index="0"');
     expect(rackHtml).toContain('data-led-index="14"');
     expect(rackHtml).not.toContain('book_names');
-    expect(rackHtml.indexOf('>Shelf 2<')).toBeLessThan(rackHtml.indexOf('>Shelf 1<'));
+    const cabinetHtml = rackHtml.slice(rackHtml.indexOf('shelf-cabinet'));
+    expect(cabinetHtml.indexOf('>Rack 2 (Top)<')).toBeLessThan(
+      cabinetHtml.indexOf('>Rack 1 (Bottom)<')
+    );
 
     const modalHtml = renderToStaticMarkup(
       <PasscodeModal
@@ -454,6 +478,38 @@ describe('UI Components & Pages SSR Smoke Checks', () => {
     expect(studentScanHero).toContain('M.A. Pavan • Waiting for Book Scan');
     expect(studentScanHero).not.toContain('Untitled Book');
 
+    const bookDrawerHtml = renderToStaticMarkup(
+      <RawDocDrawer
+        doc={{
+          id: '53129DCD530001',
+          name: 'Geronimo Stilton',
+          shelf: 1,
+          rack: 1,
+          slot: 1,
+          bookId: 4, // Deliberate mismatch vs SW4 (S1 R2)
+          active: true,
+        }}
+        collectionName={COLLECTION_NAMES.BOOKS}
+        onClose={() => {}}
+      />
+    );
+    expect(bookDrawerHtml).toContain('book-id: 4');
+    expect(bookDrawerHtml).toContain('SW4');
+    expect(bookDrawerHtml).toContain('GPIO 16');
+    expect(bookDrawerHtml).toContain('16-18');
+    expect(bookDrawerHtml).toContain('Mismatch');
+
+    const friendlyBookDrawerHtml = renderToStaticMarkup(
+      <RawDocDrawer
+        doc={MOCK_BOOKS[0]}
+        collectionName={COLLECTION_NAMES.BOOKS}
+        friendly
+        onClose={() => {}}
+      />
+    );
+    expect(friendlyBookDrawerHtml).toContain('Book ID');
+    expect(friendlyBookDrawerHtml).toContain('#1');
+
     const switchDrawerHtml = renderToStaticMarkup(
       <RawDocDrawer
         doc={MOCK_SWITCHES[0]}
@@ -478,8 +534,8 @@ describe('UI Components & Pages SSR Smoke Checks', () => {
       studentName: 'M.A. Pavan',
       studentUID: '8DC0FA6B',
       studentScanStatus: 'SUCCESS',
-      shelf: 2,
-      rack: 1,
+      shelf: 1,
+      rack: 2,
       returnStatus: 'WRONG_SHELF_PLACED',
       switchInfo: 'SW#3 (GPIO14 S1R1#1) -> WRONG SLOT',
       timestamp: '2026-12-27 01:45:00',
@@ -549,8 +605,8 @@ describe('UI Components & Pages SSR Smoke Checks', () => {
     );
     expect(showcaseAlertHtml).toContain('Wrong-Spot Alert');
     expect(showcaseAlertHtml).toContain('Physics Fundamentals');
-    expect(showcaseAlertHtml).toContain('Shelf 2 (Right)');
-    expect(showcaseAlertHtml).toContain('Rack 1 (Bottom)');
+    expect(showcaseAlertHtml).toContain('Shelf 1');
+    expect(showcaseAlertHtml).toContain('Rack 2 (Top)');
     expect(showcaseAlertHtml).toContain('Wrong Spot!');
     expect(showcaseAlertHtml).not.toContain('BOOK_WRONG_SHELF');
 
@@ -566,7 +622,7 @@ describe('UI Components & Pages SSR Smoke Checks', () => {
     );
     expect(friendlyDrawerHtml).toContain('Wrong Spot');
     expect(friendlyDrawerHtml).toContain('Placed in the wrong spot');
-    expect(friendlyDrawerHtml).toContain('Shelf 2 (Right) • Rack 1 (Bottom)');
+    expect(friendlyDrawerHtml).toContain('Shelf 1 • Rack 2 (Top)');
     expect(friendlyDrawerHtml).toContain('8D••••6B');
     expect(friendlyDrawerHtml).not.toContain('Raw Firestore Document JSON');
     expect(friendlyDrawerHtml).not.toContain('8DC0FA6B');

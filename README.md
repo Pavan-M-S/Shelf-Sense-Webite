@@ -11,10 +11,22 @@ ShelfSense prevents misplaced library books and speeds up shelf audits by pairin
 
 ### Hardware Highlights
 - **Microcontroller:** ESP32 DevKit V1 (Dual-Core Xtensa LX6 @ 240 MHz, FreeRTOS AMP)
-  - **Core 1:** Polls the RC522 RFID reader, limit switches (`SW1–SW16` firmware cap / `MAX_LIMIT_SWITCHES=16`; active 38-pin hardware `SW1–SW4` on GPIOs `32, 33, 14, 16`), 16×2 LCD, status LEDs, buzzer, WS2812B LED strip, and serves the Local LAN Dashboard on port `8080`.
-  - **Core 0:** Handles async Cloud Firestore logging via bounded queues, **15s** auto-sync (`student_names` every `15s` + boot; `book_names` & `switches_connection` on odd cycles / `30s` + boot with diff-only NVS writes), and offline NVS ROM log flushing.
+  - **Core 1:** Polls the RC522 RFID reader, hardcoded limit switches (`SW1–SW6`, 2 microswitches wired in series `C+NO` per slot = 12 switches total, all internal `INPUT_PULLUP` with no external pull-up resistors), 16×2 LCD, status LEDs, buzzer, WS2812B LED strip, and serves the Local LAN Dashboard on port `8080`.
+  - **Core 0:** Handles async Cloud Firestore logging via bounded queues, **15s** auto-sync of **2 catalog collections only** (`student_names` every `15s` + boot; `book_names` on odd cycles / `30s` + boot with diff-only NVS writes), and offline NVS ROM log flushing.
 - **RFID Reader & Tags:** RC522 (MFRC522) 13.56 MHz SPI reader (`SCK=18`, `MISO=19`, `MOSI=23`, `SS=5`, `RST=4`, **strictly 3.3V**) + passive **MIFARE Classic 1K** student ID cards and book tags (4–15 hex char UIDs matching the ESP32 NVS Preferences key limit).
-- **Shelf Guidance & Verification:** 60-LED **WS2812B** addressable strip (`GPIO 13` on active 38-pin profile / `GPIO 2` on 30-pin, brightness capped at `60/255`) split into four 15-LED racks laid out as `[1 margin] [3 Slot1] [2 gap] [3 Slot2] [2 gap] [3 Slot3] [1 margin]` — lighting the target 3-LED slot solid green with a breathing faint-white distance gradient (or full-strip blinking red + 3-LED green target on wrong-shelf alert). Physical roller-lever limit switches are wired 2-in-series (`C+NO` only, never `NC`) with 2-pass `.h` baseline + Firestore override resolution.
+- **Physical Layout & Shelf Guidance (1 Shelf / 2 Racks / 6 Books / 30 LEDs):** Single shelf (`shelf = 1`) with 2 racks (`rack = 1` Bottom, `rack = 2` Top) and 3 spots per rack (`slot = 1..3`) = 6 physical slots. **WS2812B** addressable strip has **30 LEDs** (`2 × 15-LED` strips, cut once after LED 15, on `GPIO 13`, brightness capped at `60/255`) — Zone 0 (LEDs `0–14`) for Rack 1 Bottom (`Spot 1: 1–3`, `Spot 2: 6–8`, `Spot 3: 11–13`) and Zone 1 (LEDs `15–29`) for Rack 2 Top (`Spot 1: 16–18`, `Spot 2: 21–23`, `Spot 3: 26–28`). Each rack strip lights the target 3-LED spot solid green with a breathing faint-white distance gradient (or full-strip blinking red + 3-LED green target on wrong-shelf alert).
+- **Hardcoded Switch ↔ `book-id` Table (Option B — `BOOK_SWITCH_MAP[]` @ firmware `1910963`):**
+
+  | Switch | ESP32 GPIO | Pull-Up | Shelf / Rack / Slot | Mapped `book-id` | LEDs |
+  | :--- | :--- | :--- | :--- | :--- | :--- |
+  | `SW1` | `GPIO 32` | `INPUT_PULLUP` | S1, R1 (Bottom), Spot 1 | `1` | `1–3` |
+  | `SW2` | `GPIO 33` | `INPUT_PULLUP` | S1, R1 (Bottom), Spot 2 | `2` | `6–8` |
+  | `SW3` | `GPIO 14` | `INPUT_PULLUP` | S1, R1 (Bottom), Spot 3 | `3` | `11–13` |
+  | `SW4` | `GPIO 16` | `INPUT_PULLUP` | S1, R2 (Top), Spot 1 | `4` | `16–18` |
+  | `SW5` | `GPIO 17` | `INPUT_PULLUP` | S1, R2 (Top), Spot 2 | `5` | `21–23` |
+  | `SW6` | `GPIO 15` | `INPUT_PULLUP` | S1, R2 (Top), Spot 3 | `6` | `26–28` |
+
+  *(GPIO 15 is a strapping pin; LOW at boot only silences the ROM boot log and still boots normally.)*
 - **Local Feedback:** 16×2 I2C LCD (`PCF8574`, `SDA=21`, `SCL=22`, `5V/VIN`, `0x27`/`0x3F`) showing title scrolling, countdown (`13, 10, 8, 5, 4, 3, 2, 1s`), and `"Book Placed In / Wrong Spot!"` alerts, plus Green/Red status LEDs (`GPIO 25`/`26`) and Active Piezo Buzzer (`GPIO 27`).
 
 ### Web Application Modes
@@ -22,12 +34,12 @@ ShelfSense prevents misplaced library books and speeds up shelf audits by pairin
    - Floating navbar with **2-part hover dropdown navigation** (`About Project` and `Tech & Live Data`), network **Online/Offline** indicator, live clock, Firestore connection status pill, and **Epic Crafterzz** brand mark.
    - Prominent **live Wrong-Shelf Alert banner** whenever `BOOK_WRONG_SHELF` (`WRONG_SHELF_PLACED`) is active, telling students which book was placed on the wrong slot and which Shelf / Rack it belongs to.
    - Multi-zone scroll-driven atmosphere (`useScrollAtmosphere`) and scrolling book/RFID vector backdrop (`ScrollBookBackdrop`).
-   - Live KPI strip, Problem/Solution exhibition overview, 4-step workflow, **Interactive Physical Rack & Shelf Map** (`SmartRackVisualizer`, Shelf 1 at bottom stacking upward with 15-LED 3-LED slot + faint-white gradient strip preview and **Simulate Wrong-Shelf Alert** toggle), and searchable/sortable public catalogue & activity views.
+   - Live KPI strip, Problem/Solution exhibition overview, 4-step workflow, **Interactive Physical Shelf & Rack Map** (`SmartRackVisualizer`, Shelf 1 with Rack 2 Top above Rack 1 Bottom, 6 guided spots, and 15-light per-rack preview), and searchable/sortable client-friendly catalogue & activity views.
    - **Theme & Atmosphere Studio** (`ThemeSettingsModal`): **2 base modes** (**Dark** & **Light**), each with **12 color palettes** (`24` themes total), with personal browser override and instant fallback to the Admin global default.
 2. **Passcode-Protected Developer Admin Panel (`DeveloperAdminPanel.jsx`)** — Unlocked via `Admin Access` (`Ctrl+Shift+A` / `Cmd+Shift+A`):
-   - Full real-time Cloud Firestore `onSnapshot` CRUD, inline editing, boolean toggles, multi-column sorting, faceted filters, column visibility persistence, CSV/JSON export, and raw JSON / ESP32 `serialOutput` / `stateBefore` / `stateAfter` inspector (`RawDocDrawer`).
+   - Full real-time Cloud Firestore `onSnapshot` CRUD, inline editing, boolean toggles, multi-column sorting, faceted filters, column visibility persistence, CSV/JSON export, and raw JSON / ESP32 `serialOutput` / `stateBefore` / `stateAfter` inspector (`RawDocDrawer`, including `book-id` ↔ `SW#` binding preview).
    - Surfaces **`wrongShelfCount`** on the `Unsuccessful Logs` tab plus a **dismissible live Wrong-Shelf Alert banner**, and renders rose/red alert pills for `BOOK_WRONG_SHELF` and `WRONG_SHELF_PLACED`.
-   - Manages **`book_names`** (15-char NVS UID limit), **`student_names`** (15-char NVS UID limit, `name` max 127 chars), **`switches_connection`** (default `38pin` profile, `SW1–SW16`, duplicate active GPIO & `bookUID` guards, Pass 1a pinning guidance, `.h` baseline fallback docs), split **`library_logs/records/{successful, unsuccessful, anonymous}`**, **`commands-log`** (including `nvs update`, `time now`, and heap delta telemetry), and global default theme publishing (**`site_settings/theme`**).
+   - Manages **`book_names`** (15-char NVS UID limit, `book-id` 1–6 → hardcoded `SW1–SW6`, duplicate active `book-id` error guard & `(shelf, rack)` mismatch warning), **`student_names`** (15-char NVS UID limit, `name` max 127 chars), read-only **Firmware Switch Map (`SW1–SW6`)**, split **`library_logs/records/{successful, unsuccessful, anonymous}`**, **`commands-log`** (`testswitches`, `nvs update`, `time now`, and heap delta telemetry), and global default theme publishing (**`site_settings/theme`**).
 
 ---
 
@@ -126,11 +138,11 @@ ShelfSense connects to the `(default)` Firestore database (`eur3`):
 
 | Path | Document ID | Key Fields |
 | :--- | :--- | :--- |
-| `book_names` | Uppercase hex RFID UID (4–15 chars, NVS limit) | `title` / `name`, `shelf` (`1`=Left, `2`=Right), `rack` (`1`=Bottom, `2`=Top), optional `slot` (`1..3` / `switch`; omit when pinning via `switches_connection.bookUID`), `active` |
-| `student_names` | Uppercase hex card UID (4–15 chars, NVS limit) | `name` (required, max 127 chars), `active` |
-| `switches_connection` | `SW1`–`SW16` (`MAX_LIMIT_SWITCHES=16`; active hardware `SW1`–`SW4`) | `id` (`1..16`), `pin` (safe unique GPIO; missing defaults to `null`, never `13`), `pullup` (`INPUT_PULLUP`\|`INPUT`; GPIOs `34/35/36/39` force `INPUT`), `shelf`, `rack`, `slot` (`1..3`), optional unique `bookUID` (Pass 1a pinning), `active`, `wiring` (`SERIES_AND_C_NO`) |
+| `book_names` | Uppercase hex RFID UID (4–15 chars, NVS limit) | `title` / `name`, `shelf` (`1`), `rack` (`1`=Bottom, `2`=Top), `book-id` (exact hyphenated key; `1–6` binds hardcoded `SW1–SW6`, `7+`/unset unmapped; firmware also accepts `bookId`/`book_id` read aliases), optional legacy `slot` (`1..3`, ignored for reserved `SW1–SW6`), `active`. Synced on odd 15s cycles (`30s`) + boot. |
+| `student_names` | Uppercase hex card UID (4–15 chars, NVS limit) | `name` (required, max 127 chars), `active`. Synced every `15s` + boot. |
+| `switches_connection` *(legacy, not synced)* | Archived legacy docs | Superseded by hardcoded `BOOK_SWITCH_MAP[]` (`SW1–SW6`) in ESP32 firmware `src/main.cpp` (`1910963`). Existing docs are preserved safely and no longer read or written by firmware. |
 | `library_logs/records/{successful, unsuccessful, anonymous}` | `YYYY-MM-DD_HHMMSS` (`_1`, `_2`, or `1970-01-01_...` pre-NTP) | `successful`: `STUDENT_SCAN_SUCCESS`, `BOOK_RETURNED`, `BOOK_PROCESSED`; `unsuccessful`: `BOOK_WRONG_SHELF` (`WRONG_SHELF_PLACED`), `BOOK_NOT_RETURNED` (`NOT_RETURNED_TIMEOUT`); `anonymous`: `CARD_SUSPENDED`, `BOOK_SUSPENDED`, `WRONG_TAG_ORDER`, `SECURITY_ALERT`, `SESSION_TIMEOUT` |
-| `commands-log` | `YYYY-MM-DD_HHMMSS` | `actionSummary`, `command` (includes `nvs update` diff-only sync & `time now`, replacing removed automatic 30s clock broadcast, plus `romsw`, `uptsw`, `clrsw`, `clruptsw`, `testswitches`), `docId`, `executionStatus`, `freeHeapBefore`, `freeHeapAfter`, `serialOutput`, `stateBefore`, `stateAfter`, `systemMode` (`REST_MODE`\|`NORMAL_STANDBY`), `timestamp` |
+| `commands-log` | `YYYY-MM-DD_HHMMSS` | `actionSummary`, `command` (includes `testswitches`, `nvs update` diff-only sync, and `time now`, replacing removed automatic 30s clock broadcast), `docId`, `executionStatus`, `freeHeapBefore`, `freeHeapAfter`, `serialOutput`, `stateBefore`, `stateAfter`, `systemMode` (`REST_MODE`\|`NORMAL_STANDBY`), `timestamp` |
 | `site_settings/theme` | `theme` | `mode` (`dark`\|`light`), `themeId`, `updatedAt` |
 
 ```javascript
@@ -141,9 +153,6 @@ service cloud.firestore {
       allow read, write: if true;
     }
     match /student_names/{uid} {
-      allow read, write: if true;
-    }
-    match /switches_connection/{switchId} {
       allow read, write: if true;
     }
     match /library_logs/{document=**} {

@@ -5,6 +5,7 @@ import {
   COLLECTION_NAMES,
   SWITCH_CLI_COMMANDS,
   formatHeapDelta,
+  getHardcodedSwitchForBookId,
   maskUid,
   toFirestoreSerializableDoc,
 } from '../core/schemas.js';
@@ -116,10 +117,20 @@ export default function RawDocDrawer({
                     {doc.active ? 'Available on shelf' : 'Currently unavailable'}
                   </p>
                 </div>
+                {doc.bookId && (
+                  <div className="rounded-2xl bg-black/35 border border-white/10 p-4 space-y-1">
+                    <span className="text-xs text-slate-400">Book ID</span>
+                    <p className="font-mono font-semibold text-cyan-200">#{doc.bookId}</p>
+                  </div>
+                )}
                 <div className="rounded-2xl bg-black/35 border border-white/10 p-4 space-y-1">
                   <span className="text-xs text-slate-400">Home Location</span>
                   <p className="font-semibold text-white">
-                    {formatLocationSummary(doc.shelf, doc.rack, doc.slot)}
+                    {formatLocationSummary(
+                      doc.shelf,
+                      doc.rack,
+                      getHardcodedSwitchForBookId(doc.bookId)?.slot || doc.slot
+                    )}
                   </p>
                 </div>
               </>
@@ -270,6 +281,45 @@ export default function RawDocDrawer({
 
         {/* Scrollable Content */}
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
+          {collectionName === COLLECTION_NAMES.BOOKS && (() => {
+            const mappedSw = getHardcodedSwitchForBookId(doc.bookId);
+            const hasMismatch =
+              mappedSw &&
+              (Number(doc.shelf) !== mappedSw.shelf || Number(doc.rack) !== mappedSw.rack);
+            return (
+              <div className="rounded-2xl bg-black/40 border border-white/10 p-4 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
+                    Option B Switch Binding (`book-id`)
+                  </span>
+                  <span className="font-mono text-xs font-bold text-cyan-200">
+                    {doc.bookId ? `book-id: ${doc.bookId}` : 'book-id: Unset'}
+                  </span>
+                </div>
+                {mappedSw ? (
+                  <div className="space-y-1.5 text-xs text-slate-200">
+                    <p className="font-mono">
+                      <span className="font-bold text-emerald-300">{mappedSw.docId}</span> • GPIO{' '}
+                      {mappedSw.pin} • {mappedSw.pullup} • S{mappedSw.shelf} R{mappedSw.rack} (
+                      {mappedSw.rack === 1 ? 'Bottom' : 'Top'}) Spot {mappedSw.slot} • LEDs{' '}
+                      {mappedSw.ledRange}
+                    </p>
+                    {hasMismatch && (
+                      <p className="rounded-xl bg-amber-400/10 border border-amber-400/35 px-3 py-1.5 font-mono text-[11px] text-amber-200">
+                        Mismatch: Doc lists S{doc.shelf} R{doc.rack}, but {mappedSw.docId} is physically at S{mappedSw.shelf} R{mappedSw.rack}. Firmware uses {mappedSw.docId}&apos;s location for LED guidance.
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <p className="font-mono text-[11px] text-slate-400">
+                    {doc.bookId
+                      ? `book-id ${doc.bookId} is outside 1–6 — safely unmapped (cannot steal SW1–SW6).`
+                      : 'No book-id assigned — book is not bound to SW1–SW6.'}
+                  </p>
+                )}
+              </div>
+            );
+          })()}
           {isCommandLog && (
             <>
               {/* Heap Memory & Execution Summary */}

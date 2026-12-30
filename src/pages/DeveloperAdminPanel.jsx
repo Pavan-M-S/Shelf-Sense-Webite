@@ -25,19 +25,15 @@ import {
   COLLECTION_COLUMNS,
   COLLECTION_META,
   COLLECTION_NAMES,
-  DEFAULT_SWITCH_GPIOS_30PIN,
-  DEFAULT_SWITCH_GPIOS_38PIN,
+  HARDCODED_SWITCH_MAP,
   LIBRARY_EVENT_TYPES,
-  MAX_LIMIT_SWITCHES,
   NVS_MAX_UID_LENGTH,
   RETURN_STATUS_TYPES,
   SWITCH_CLI_COMMANDS,
-  SWITCH_PULLUP_MODES,
-  SWITCH_WIRING_DEFAULT,
-  getSwitchPinConstraints,
+  computeSwitchMappings,
+  getHardcodedSwitchForBookId,
   isLibraryLogCollection,
-  validateNoDuplicateSwitchBookUid,
-  validateNoDuplicateSwitchPin,
+  validateBookInput,
 } from '../core/schemas.js';
 import {
   DARK_THEMES,
@@ -53,8 +49,8 @@ const ADMIN_TABS = [
   { id: COLLECTION_NAMES.STUDENTS, label: 'Students', keyName: 'student_names' },
   {
     id: COLLECTION_NAMES.SWITCHES_CONNECTION,
-    label: 'Switches Connection',
-    keyName: 'switches_connection',
+    label: 'Firmware Switch Map',
+    keyName: 'SW1–SW6 (hardcoded)',
   },
   {
     id: COLLECTION_NAMES.LIBRARY_LOGS_SUCCESSFUL,
@@ -120,6 +116,7 @@ export default function DeveloperAdminPanel({
     name: '',
     shelf: '1',
     rack: '1',
+    bookId: '',
     slot: '',
     active: true,
   });
@@ -129,22 +126,6 @@ export default function DeveloperAdminPanel({
   const [studentForm, setStudentForm] = useState({
     uid: '',
     name: '',
-    active: true,
-  });
-
-  // Add Switch Form State (`switches_connection`)
-  const [switchFormOpen, setSwitchFormOpen] = useState(false);
-  const [boardProfile, setBoardProfile] = useState('38pin');
-  const [switchForm, setSwitchForm] = useState({
-    docId: 'SW1',
-    switchId: '1',
-    pin: '32',
-    pullup: 'INPUT_PULLUP',
-    shelf: '1',
-    rack: '1',
-    slot: '1',
-    bookUID: '',
-    wiring: SWITCH_WIRING_DEFAULT,
     active: true,
   });
 
@@ -176,7 +157,12 @@ export default function DeveloperAdminPanel({
   const activeCollection = collections[activeTab];
   const rows = activeCollection?.data || [];
   const columns = COLLECTION_COLUMNS[activeTab] || [];
+  const allBooks = collections[COLLECTION_NAMES.BOOKS]?.data || [];
   const allSwitches = collections[COLLECTION_NAMES.SWITCHES_CONNECTION]?.data || [];
+  const switchMappings = useMemo(
+    () => telemetry?.switchMappings || computeSwitchMappings(allBooks),
+    [allBooks, telemetry?.switchMappings]
+  );
 
   const activeWrongShelfAlert = telemetry?.latestWrongShelfAlert || null;
   const wrongShelfCount = telemetry?.wrongShelfCount ?? 0;
@@ -184,50 +170,42 @@ export default function DeveloperAdminPanel({
     activeWrongShelfAlert && activeWrongShelfAlert.id !== dismissedAlertId
   );
 
-  // Live duplicate-pin and duplicate-bookUID checks for Add Switch form
-  const addSwitchPinDup = useMemo(
+  // Live book-id switch preview, duplicate check, and mismatch warnings for Add Book form
+  const addBookValidation = useMemo(
     () =>
-      validateNoDuplicateSwitchPin(
-        switchForm.pin,
-        switchForm.active,
-        allSwitches,
-        switchForm.docId
+      validateBookInput(
+        {
+          name: bookForm.name || 'Preview',
+          shelf: bookForm.shelf,
+          rack: bookForm.rack,
+          bookId: bookForm.bookId,
+          slot: bookForm.slot,
+          active: bookForm.active,
+        },
+        { requireUid: false, existingBooks: allBooks }
       ),
-    [allSwitches, switchForm.active, switchForm.docId, switchForm.pin]
+    [allBooks, bookForm.active, bookForm.bookId, bookForm.name, bookForm.rack, bookForm.shelf, bookForm.slot]
   );
 
-  const addSwitchBookDup = useMemo(
-    () =>
-      validateNoDuplicateSwitchBookUid(
-        switchForm.bookUID,
-        switchForm.active,
-        allSwitches,
-        switchForm.docId
-      ),
-    [allSwitches, switchForm.active, switchForm.bookUID, switchForm.docId]
+  const addBookMatchedSwitch = useMemo(
+    () => getHardcodedSwitchForBookId(bookForm.bookId),
+    [bookForm.bookId]
   );
 
-  const editSwitchConflictError = useMemo(() => {
-    if (activeTab !== COLLECTION_NAMES.SWITCHES_CONNECTION || !editingRowId) return null;
-    const currentId = editingRowId.includes('::')
-      ? editingRowId.split('::').pop()
-      : editingRowId;
-    const pinDup = validateNoDuplicateSwitchPin(
-      editDraft.pin,
-      Boolean(editDraft.active),
-      allSwitches,
-      currentId
+  const editBookCheck = useMemo(() => {
+    if (activeTab !== COLLECTION_NAMES.BOOKS || !editingRowId) return null;
+    return validateBookInput(
+      {
+        name: editDraft.name || 'Preview',
+        shelf: editDraft.shelf,
+        rack: editDraft.rack,
+        bookId: editDraft.bookId,
+        slot: editDraft.slot,
+        active: Boolean(editDraft.active),
+      },
+      { requireUid: false, existingBooks: allBooks, currentDocId: editingRowId }
     );
-    if (!pinDup.valid) return pinDup.error;
-    const bookDup = validateNoDuplicateSwitchBookUid(
-      editDraft.bookUID,
-      Boolean(editDraft.active),
-      allSwitches,
-      currentId
-    );
-    if (!bookDup.valid) return bookDup.error;
-    return null;
-  }, [activeTab, allSwitches, editDraft.active, editDraft.bookUID, editDraft.pin, editingRowId]);
+  }, [activeTab, allBooks, editDraft.active, editDraft.bookId, editDraft.name, editDraft.rack, editDraft.shelf, editDraft.slot, editingRowId]);
 
   const handleTabChange = (tabId) => {
     setActiveTab(tabId);
@@ -245,10 +223,11 @@ export default function DeveloperAdminPanel({
         name: bookForm.name,
         shelf: Number(bookForm.shelf),
         rack: Number(bookForm.rack),
+        bookId: bookForm.bookId,
         slot: bookForm.slot,
         active: bookForm.active,
       });
-      setBookForm({ uid: '', name: '', shelf: '1', rack: '1', slot: '', active: true });
+      setBookForm({ uid: '', name: '', shelf: '1', rack: '1', bookId: '', slot: '', active: true });
       setBookFormOpen(false);
       notify('success', `Added book "${createdId}" to Firestore book_names.`);
     } catch (err) {
@@ -273,32 +252,6 @@ export default function DeveloperAdminPanel({
     }
   };
 
-  // ---- Add Switch ----
-  const handleCreateSwitch = async (e) => {
-    e.preventDefault();
-    try {
-      const createdId = await actions.createSwitch(
-        {
-          docId: switchForm.docId,
-          switchId: Number(switchForm.switchId),
-          pin: Number(switchForm.pin),
-          pullup: switchForm.pullup,
-          shelf: Number(switchForm.shelf),
-          rack: Number(switchForm.rack),
-          slot: Number(switchForm.slot),
-          bookUID: switchForm.bookUID,
-          wiring: switchForm.wiring,
-          active: switchForm.active,
-        },
-        { boardType: boardProfile }
-      );
-      notify('success', `Configured switch "${createdId}" in Firestore switches_connection.`);
-      setSwitchFormOpen(false);
-    } catch (err) {
-      notify('error', err?.message || 'Failed to add switch configuration.');
-    }
-  };
-
   // ---- Inline Edit Start & Save ----
   const handleStartEdit = (row) => {
     const rowKey = row._collectionPath ? `${row._collectionPath}::${row.id}` : row.id;
@@ -308,24 +261,13 @@ export default function DeveloperAdminPanel({
         name: row.name,
         shelf: String(row.shelf ?? 1),
         rack: String(row.rack ?? 1),
+        bookId: row.bookId ? String(row.bookId) : '',
         slot: row.slot ? String(row.slot) : '',
         active: Boolean(row.active),
       });
     } else if (activeTab === COLLECTION_NAMES.STUDENTS) {
       setEditDraft({
         name: row.name,
-        active: Boolean(row.active),
-      });
-    } else if (activeTab === COLLECTION_NAMES.SWITCHES_CONNECTION) {
-      setEditDraft({
-        switchId: String(row.switchId ?? 1),
-        pin: row.pin !== null && row.pin !== undefined ? String(row.pin) : '',
-        pullup: row.pullup ?? 'INPUT_PULLUP',
-        shelf: String(row.shelf ?? 1),
-        rack: String(row.rack ?? 1),
-        slot: String(row.slot ?? 1),
-        bookUID: row.bookUID ?? '',
-        wiring: row.wiring ?? SWITCH_WIRING_DEFAULT,
         active: Boolean(row.active),
       });
     } else if (isLibraryLogCollection(activeTab)) {
@@ -345,6 +287,7 @@ export default function DeveloperAdminPanel({
           name: editDraft.name,
           shelf: Number(editDraft.shelf),
           rack: Number(editDraft.rack),
+          bookId: editDraft.bookId,
           slot: editDraft.slot,
           active: Boolean(editDraft.active),
         });
@@ -353,22 +296,6 @@ export default function DeveloperAdminPanel({
           name: editDraft.name,
           active: Boolean(editDraft.active),
         });
-      } else if (activeTab === COLLECTION_NAMES.SWITCHES_CONNECTION) {
-        await actions.updateSwitch(
-          row.id,
-          {
-            switchId: Number(editDraft.switchId),
-            pin: Number(editDraft.pin),
-            pullup: editDraft.pullup,
-            shelf: Number(editDraft.shelf),
-            rack: Number(editDraft.rack),
-            slot: Number(editDraft.slot),
-            bookUID: editDraft.bookUID,
-            wiring: editDraft.wiring,
-            active: Boolean(editDraft.active),
-          },
-          { boardType: boardProfile }
-        );
       } else if (isLibraryLogCollection(activeTab)) {
         await actions.updateLibraryLog(
           row.id,
@@ -398,9 +325,6 @@ export default function DeveloperAdminPanel({
       } else if (activeTab === COLLECTION_NAMES.STUDENTS) {
         await actions.toggleStudentActive(row.id, row.active);
         notify('success', `Student "${row.id}" active set to ${!row.active}.`);
-      } else if (activeTab === COLLECTION_NAMES.SWITCHES_CONNECTION) {
-        await actions.toggleSwitchActive(row.id, row.active);
-        notify('success', `Switch "${row.id}" active set to ${!row.active}.`);
       }
     } catch (err) {
       notify('error', err?.message || 'Failed to toggle active state.');
@@ -418,9 +342,6 @@ export default function DeveloperAdminPanel({
       } else if (activeTab === COLLECTION_NAMES.STUDENTS) {
         if (mode === 'single') await actions.deleteStudent(ids[0]);
         else await actions.bulkDeleteStudents(ids);
-      } else if (activeTab === COLLECTION_NAMES.SWITCHES_CONNECTION) {
-        if (mode === 'single') await actions.deleteSwitch(ids[0]);
-        else await actions.bulkDeleteSwitches(ids);
       } else if (isLibraryLogCollection(activeTab)) {
         if (mode === 'single') {
           await actions.deleteLibraryLog(
@@ -495,6 +416,47 @@ export default function DeveloperAdminPanel({
               </td>
             );
           }
+          if (activeTab === COLLECTION_NAMES.BOOKS && col.key === 'bookId') {
+            return (
+              <td key={col.key} className="px-4 py-2.5">
+                <input
+                  type="number"
+                  min={0}
+                  max={255}
+                  placeholder="1–6"
+                  aria-label="Edit book-id"
+                  value={editDraft.bookId ?? ''}
+                  onChange={(e) => setEditDraft((d) => ({ ...d, bookId: e.target.value }))}
+                  className="w-20 rounded-lg bg-black/60 border border-cyan-400/50 px-2 py-1 font-mono text-xs text-white focus:outline-none"
+                />
+              </td>
+            );
+          }
+          if (activeTab === COLLECTION_NAMES.BOOKS && col.key === 'switchMap') {
+            const matched = getHardcodedSwitchForBookId(editDraft.bookId);
+            const mismatch =
+              matched &&
+              Boolean(editDraft.active) &&
+              (Number(editDraft.shelf) !== matched.shelf || Number(editDraft.rack) !== matched.rack);
+            return (
+              <td key={col.key} className="px-4 py-2.5 whitespace-nowrap">
+                {matched ? (
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold ${
+                      mismatch
+                        ? 'bg-amber-400/15 border-amber-400/40 text-amber-200'
+                        : 'bg-emerald-400/15 border-emerald-400/35 text-emerald-200'
+                    }`}
+                  >
+                    {matched.docId} • G{matched.pin}
+                    {mismatch ? ' ⚠' : ''}
+                  </span>
+                ) : (
+                  <span className="font-mono text-[10px] text-slate-500">Unmapped</span>
+                )}
+              </td>
+            );
+          }
           if (activeTab === COLLECTION_NAMES.BOOKS && col.key === 'slot') {
             return (
               <td key={col.key} className="px-4 py-2.5">
@@ -504,127 +466,11 @@ export default function DeveloperAdminPanel({
                   onChange={(e) => setEditDraft((d) => ({ ...d, slot: e.target.value }))}
                   className="w-24 rounded-lg bg-black/60 border border-cyan-400/50 px-2 py-1 font-mono text-xs text-white focus:outline-none"
                 >
-                  <option value="">Auto</option>
+                  <option value="">Unset</option>
                   <option value="1">Slot #1</option>
                   <option value="2">Slot #2</option>
                   <option value="3">Slot #3</option>
                 </select>
-              </td>
-            );
-          }
-          if (activeTab === COLLECTION_NAMES.SWITCHES_CONNECTION && col.key === 'switchId') {
-            return (
-              <td key={col.key} className="px-4 py-2.5">
-                <input
-                  type="number"
-                  min={1}
-                  max={MAX_LIMIT_SWITCHES}
-                  value={editDraft.switchId ?? 1}
-                  onChange={(e) => setEditDraft((d) => ({ ...d, switchId: e.target.value }))}
-                  className="w-16 rounded-lg bg-black/60 border border-cyan-400/50 px-2 py-1 font-mono text-xs text-white focus:outline-none"
-                />
-              </td>
-            );
-          }
-          if (activeTab === COLLECTION_NAMES.SWITCHES_CONNECTION && col.key === 'pin') {
-            return (
-              <td key={col.key} className="px-4 py-2.5">
-                <input
-                  type="number"
-                  min={0}
-                  max={39}
-                  value={editDraft.pin ?? ''}
-                  onChange={(e) => {
-                    const nextPin = e.target.value;
-                    if (String(nextPin).trim() === '') {
-                      setEditDraft((d) => ({ ...d, pin: nextPin }));
-                      return;
-                    }
-                    const c = getSwitchPinConstraints(Number(nextPin), { boardType: boardProfile });
-                    setEditDraft((d) => ({
-                      ...d,
-                      pin: nextPin,
-                      pullup: c.requiredPullup || d.pullup,
-                    }));
-                  }}
-                  className="w-20 rounded-lg bg-black/60 border border-cyan-400/50 px-2 py-1 font-mono text-xs text-white focus:outline-none"
-                />
-              </td>
-            );
-          }
-          if (activeTab === COLLECTION_NAMES.SWITCHES_CONNECTION && col.key === 'pullup') {
-            return (
-              <td key={col.key} className="px-4 py-2.5">
-                <select
-                  value={editDraft.pullup ?? 'INPUT_PULLUP'}
-                  onChange={(e) => setEditDraft((d) => ({ ...d, pullup: e.target.value }))}
-                  className="w-36 rounded-lg bg-black/60 border border-cyan-400/50 px-2 py-1 font-mono text-xs text-white focus:outline-none"
-                >
-                  {SWITCH_PULLUP_MODES.map((m) => (
-                    <option key={m} value={m}>
-                      {m}
-                    </option>
-                  ))}
-                </select>
-              </td>
-            );
-          }
-          if (
-            activeTab === COLLECTION_NAMES.SWITCHES_CONNECTION &&
-            (col.key === 'shelf' || col.key === 'rack')
-          ) {
-            return (
-              <td key={col.key} className="px-4 py-2.5">
-                <input
-                  type="number"
-                  min={1}
-                  max={2}
-                  value={editDraft[col.key] ?? 1}
-                  onChange={(e) => setEditDraft((d) => ({ ...d, [col.key]: e.target.value }))}
-                  className="w-16 rounded-lg bg-black/60 border border-cyan-400/50 px-2 py-1 font-mono text-xs text-white focus:outline-none"
-                />
-              </td>
-            );
-          }
-          if (activeTab === COLLECTION_NAMES.SWITCHES_CONNECTION && col.key === 'slot') {
-            return (
-              <td key={col.key} className="px-4 py-2.5">
-                <select
-                  value={editDraft.slot ?? '1'}
-                  onChange={(e) => setEditDraft((d) => ({ ...d, slot: e.target.value }))}
-                  className="w-24 rounded-lg bg-black/60 border border-cyan-400/50 px-2 py-1 font-mono text-xs text-white focus:outline-none"
-                >
-                  <option value="1">Slot #1</option>
-                  <option value="2">Slot #2</option>
-                  <option value="3">Slot #3</option>
-                </select>
-              </td>
-            );
-          }
-          if (activeTab === COLLECTION_NAMES.SWITCHES_CONNECTION && col.key === 'bookUID') {
-            return (
-              <td key={col.key} className="px-4 py-2.5">
-                <input
-                  type="text"
-                  placeholder="Auto (optional)"
-                  value={editDraft.bookUID ?? ''}
-                  onChange={(e) =>
-                    setEditDraft((d) => ({ ...d, bookUID: e.target.value.toUpperCase() }))
-                  }
-                  className="w-36 rounded-lg bg-black/60 border border-cyan-400/50 px-2.5 py-1 font-mono text-xs text-white focus:outline-none"
-                />
-              </td>
-            );
-          }
-          if (activeTab === COLLECTION_NAMES.SWITCHES_CONNECTION && col.key === 'wiring') {
-            return (
-              <td key={col.key} className="px-4 py-2.5">
-                <input
-                  type="text"
-                  value={editDraft.wiring ?? SWITCH_WIRING_DEFAULT}
-                  onChange={(e) => setEditDraft((d) => ({ ...d, wiring: e.target.value }))}
-                  className="w-40 rounded-lg bg-black/60 border border-cyan-400/50 px-2.5 py-1 font-mono text-xs text-white focus:outline-none"
-                />
               </td>
             );
           }
@@ -760,6 +606,7 @@ export default function DeveloperAdminPanel({
     if (activeTab === COLLECTION_NAMES.BOOKS) {
       return [
         { key: 'rack', direction: 'asc' },
+        { key: 'bookId', direction: 'asc' },
         { key: 'shelf', direction: 'asc' },
       ];
     }
@@ -819,7 +666,7 @@ export default function DeveloperAdminPanel({
           </h1>
           <p className="text-xs sm:text-sm text-slate-300">
             Real-time Cloud Firestore <code className="font-mono text-cyan-300">onSnapshot</code>{' '}
-            CRUD workspace across hardware, switch GPIO maps, and split log subcollections.
+            CRUD workspace across <code className="font-mono text-cyan-300">book-id</code> switch bindings, student cards, and split log subcollections.
           </p>
         </div>
 
@@ -917,20 +764,18 @@ export default function DeveloperAdminPanel({
       )}
 
       {/* Firestore Error Alert */}
-      {(activeCollection?.error || telemetry.hasError) && (
+      {((activeTab !== COLLECTION_NAMES.SWITCHES_CONNECTION && activeCollection?.error) ||
+        telemetry.hasError) && (
         <div className="rounded-2xl border border-rose-400/45 bg-rose-500/15 px-4 py-3 text-xs sm:text-sm text-rose-200 flex items-start gap-2.5">
           <AlertTriangle className="h-4 w-4 shrink-0 text-rose-300 mt-0.5" />
           <div>
             <p className="font-semibold">
-              Firestore Error ({activeTab}): {activeCollection?.error || telemetry.errorMessage}
+              Firestore Error ({activeTab}):{' '}
+              {(activeTab !== COLLECTION_NAMES.SWITCHES_CONNECTION && activeCollection?.error) ||
+                telemetry.errorMessage}
             </p>
             <p className="text-xs text-rose-100/80 mt-0.5">
-              {activeTab === COLLECTION_NAMES.SWITCHES_CONNECTION ? (
-                <>
-                  Add <code className="font-mono text-white">match /switches_connection/&#123;switchId&#125; &#123; allow read, write: if true; &#125;</code> in Firebase Console → Firestore Rules for{' '}
-                  <code className="font-mono text-white">{telemetry.projectId || 'shelf-sense-f86ba'}</code>.
-                </>
-              ) : isLibraryLogCollection(activeTab) ? (
+              {isLibraryLogCollection(activeTab) ? (
                 <>
                   Ensure <code className="font-mono text-white">match /library_logs/&#123;document=**&#125; &#123; allow read, write: if true; &#125;</code> is enabled in Firebase Console → Firestore Rules.
                 </>
@@ -1105,7 +950,10 @@ export default function DeveloperAdminPanel({
       <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
         {ADMIN_TABS.map((tab) => {
           const colState = collections[tab.id];
-          const count = colState?.data?.length ?? 0;
+          const isSwitchMapTab = tab.id === COLLECTION_NAMES.SWITCHES_CONNECTION;
+          const count = isSwitchMapTab
+            ? switchMappings.filter((m) => m.status === 'BOUND').length
+            : colState?.data?.length ?? 0;
           const active = activeTab === tab.id;
           return (
             <button
@@ -1127,13 +975,22 @@ export default function DeveloperAdminPanel({
                       : 'bg-black/40 text-slate-300 border border-white/10'
                   }`}
                 >
-                  {colState?.loading ? '…' : count}
+                  {isSwitchMapTab
+                    ? `${count}/${HARDCODED_SWITCH_MAP.length}`
+                    : colState?.loading
+                    ? '…'
+                    : count}
                 </span>
               </div>
               <p className="mt-1.5 text-sm sm:text-base font-bold text-white">{tab.label}</p>
               {tab.id === COLLECTION_NAMES.LIBRARY_LOGS_UNSUCCESSFUL && (
                 <p className="mt-1 font-mono text-[10px] text-rose-300">
                   {wrongShelfCount} wrong-shelf {wrongShelfCount === 1 ? 'alert' : 'alerts'}
+                </p>
+              )}
+              {isSwitchMapTab && (
+                <p className="mt-1 font-mono text-[10px] text-slate-400">
+                  Read-only Option B map
                 </p>
               )}
             </button>
@@ -1187,25 +1044,10 @@ export default function DeveloperAdminPanel({
             )}
 
             {activeTab === COLLECTION_NAMES.SWITCHES_CONNECTION && (
-              <div className="flex flex-wrap items-center gap-2">
-                <select
-                  aria-label="ESP32 Board Profile"
-                  value={boardProfile}
-                  onChange={(e) => setBoardProfile(e.target.value)}
-                  className="rounded-full bg-black/50 border border-white/15 px-3 py-2 font-mono text-[11px] text-cyan-200 focus:outline-none focus:border-cyan-400"
-                >
-                  <option value="38pin">38-pin ESP32 (SW1–16 • Strip GPIO 13)</option>
-                  <option value="30pin">30-pin ESP32 (SW1–16 • Strip GPIO 2)</option>
-                </select>
-                <button
-                  type="button"
-                  onClick={() => setSwitchFormOpen((v) => !v)}
-                  className="inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold text-slate-950 bg-gradient-to-r from-[#00f0ff] to-[#34d399] hover:brightness-110 transition-all shadow-cyan-pulse"
-                >
-                  <Plus className="h-4 w-4" />
-                  <span>{switchFormOpen ? 'Close Switch Form' : 'Add Switch'}</span>
-                </button>
-              </div>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] border border-white/15 px-3.5 py-1.5 font-mono text-[11px] font-semibold text-cyan-200">
+                <Cpu className="h-3.5 w-3.5 text-emerald-300" />
+                <span>Read-Only • Firmware 1910963</span>
+              </span>
             )}
 
             {activeTab === COLLECTION_NAMES.COMMANDS_LOG && (
@@ -1219,301 +1061,164 @@ export default function DeveloperAdminPanel({
           </div>
         </div>
 
-        {/* Hardware Pin & Pull-Up Safety Notes for `switches_connection` */}
+        {/* Read-Only Firmware Switch Map (Hardcoded Option B) */}
         {activeTab === COLLECTION_NAMES.SWITCHES_CONNECTION && (
-          <div className="rounded-2xl border border-cyan-400/25 bg-cyan-500/[0.07] p-4 space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-cyan-300">
-                ESP32 Limit-Switch Wiring &amp; Pull-Up Rules ({boardProfile === '38pin' ? '38-Pin Active' : '30-Pin'} • SW1–SW16 Cap • Hardware SW1–SW4 • 2-in-Series C+NO)
-              </span>
-              <span className="font-mono text-[10px] text-emerald-300">
-                15s auto-sync (odd cycles / 30s: S+B+SW; even cycles: students only)
-              </span>
+          <div className="space-y-4">
+            <div className="rounded-2xl border border-cyan-400/30 bg-cyan-500/[0.08] p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-cyan-200">
+                  Firmware Switch Map (Hardcoded Option B • SW1–SW6)
+                </span>
+                <span className="font-mono text-[10px] text-emerald-300">
+                  15s auto-sync (students every 15s; books every odd cycle / 30s; switches hardcoded in firmware)
+                </span>
+              </div>
+              <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
+                Switches <code className="font-mono text-cyan-300">SW1–SW6</code> and the{' '}
+                <strong className="text-white">30-LED (2 × 15)</strong> strip are hardcoded in ESP32 firmware{' '}
+                <code className="font-mono text-cyan-300">src/main.cpp</code> (Option B). To change which book belongs on a switch, update its{' '}
+                <code className="font-mono text-emerald-300">book-id</code> in{' '}
+                <code className="font-mono text-cyan-300">book_names</code> or edit{' '}
+                <code className="font-mono text-cyan-300">BOOK_SWITCH_MAP[]</code> in firmware.
+              </p>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs text-slate-300">
+                <div className="rounded-xl bg-black/35 border border-white/10 p-2.5">
+                  <strong className="text-emerald-200 font-mono">Internal INPUT_PULLUP:</strong> All 6 slots use built-in pull-ups with 2 microswitches wired in series (<code className="font-mono text-cyan-200">C+NO</code> only) — no external pull-up resistors needed.
+                </div>
+                <div className="rounded-xl bg-black/35 border border-white/10 p-2.5">
+                  <strong className="text-amber-200 font-mono">GPIO 15 (SW6) Strapping:</strong> LOW at boot only silences the ROM boot log and still boots normally.
+                </div>
+                <div className="rounded-xl bg-black/35 border border-white/10 p-2.5">
+                  <strong className="text-cyan-200 font-mono">30-LED Strip (GPIO 13):</strong> 2 × 15-LED strips (cap 60/255): Rack 1 Bottom (LEDs 0–14) &amp; Rack 2 Top (LEDs 15–29).
+                </div>
+              </div>
+              {allSwitches.length > 0 && (
+                <p className="font-mono text-[10px] text-slate-400">
+                  Note: {allSwitches.length} legacy document{allSwitches.length === 1 ? '' : 's'} remain stored in Firestore <code className="text-slate-300">switches_connection</code> (archived &amp; ignored by ESP32 firmware — preserved without deleting).
+                </p>
+              )}
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs text-slate-300">
-              <div className="rounded-xl bg-black/35 border border-white/10 p-2.5">
-                <strong className="text-amber-200 font-mono">GPIOs 34, 35, 36, 39:</strong> Input-only pins force{' '}
-                <code className="font-mono text-amber-300">pullup = &quot;INPUT&quot;</code> with an external 10kΩ pull-up to 3.3V.
-              </div>
-              <div className="rounded-xl bg-black/35 border border-white/10 p-2.5">
-                <strong className="text-emerald-200 font-mono">GPIO 12 &amp; .h Fallback:</strong> Stay{' '}
-                <code className="font-mono text-emerald-300">&quot;INPUT_PULLUP&quot;</code>. 2-pass resolution uses safe <code className="font-mono text-cyan-200">.h</code> baseline when Firestore pins are missing, unsafe, or duplicated.
-              </div>
-              <div className="rounded-xl bg-black/35 border border-white/10 p-2.5">
-                <strong className="text-rose-200 font-mono">Blocked Pins:</strong> 0, 1, 3, 4, 5, 6–11, 18–27, 28–31, 37, 38 + Strip (
-                <code className="font-mono text-white">{boardProfile === '38pin' ? 'GPIO 13' : 'GPIO 2'}</code>).
-              </div>
+
+            <div className="overflow-x-auto rounded-2xl border border-white/10 bg-black/30">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-white/10 bg-white/[0.03] font-mono text-[10px] uppercase tracking-wider text-slate-400">
+                  <tr>
+                    <th className="px-4 py-3">SW#</th>
+                    <th className="px-4 py-3">GPIO</th>
+                    <th className="px-4 py-3">Pull-Up</th>
+                    <th className="px-4 py-3">Location</th>
+                    <th className="px-4 py-3">LEDs</th>
+                    <th className="px-4 py-3">book-id</th>
+                    <th className="px-4 py-3">Matched Book</th>
+                    <th className="px-4 py-3">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/[0.06]">
+                  {switchMappings.map((sw) => {
+                    const statusClass =
+                      sw.status === 'BOUND'
+                        ? 'bg-emerald-400/15 border-emerald-400/35 text-emerald-200'
+                        : sw.status === 'DUPLICATE'
+                        ? 'bg-rose-500/20 border-rose-400/45 text-rose-200'
+                        : sw.status === 'INACTIVE'
+                        ? 'bg-amber-400/15 border-amber-400/40 text-amber-200'
+                        : 'bg-white/[0.06] border-white/15 text-slate-400';
+
+                    return (
+                      <tr key={sw.docId} className="hover:bg-white/[0.03] transition-colors">
+                        <td className="px-4 py-3 font-mono font-bold text-cyan-200 whitespace-nowrap">
+                          {sw.docId}
+                        </td>
+                        <td className="px-4 py-3 font-mono text-slate-200 whitespace-nowrap">
+                          GPIO {sw.pin}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap">
+                          <span className="rounded-full bg-emerald-400/10 border border-emerald-400/25 px-2 py-0.5 font-mono text-[10px] text-emerald-300">
+                            {sw.pullup}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 font-mono text-slate-200 whitespace-nowrap">
+                          S{sw.shelf} R{sw.rack} ({sw.rack === 1 ? 'Bottom' : 'Top'}) Spot {sw.slot}
+                        </td>
+                        <td className="px-4 py-3 font-mono text-cyan-300 whitespace-nowrap">
+                          {sw.ledRange}
+                        </td>
+                        <td className="px-4 py-3 font-mono font-bold text-white whitespace-nowrap">
+                          {sw.bookId}
+                        </td>
+                        <td className="px-4 py-3 min-w-[200px]">
+                          {sw.status === 'DUPLICATE' ? (
+                            <div className="space-y-1">
+                              {sw.activeMatches.map((b) => (
+                                <div key={b.id} className="text-rose-200">
+                                  <span className="font-semibold">{b.name || 'Untitled'}</span>{' '}
+                                  <span className="font-mono text-[10px] text-rose-300/80">
+                                    ({b.id})
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          ) : sw.boundBook ? (
+                            <div>
+                              <div className="font-semibold text-white">
+                                {sw.boundBook.name || 'Untitled'}
+                              </div>
+                              <div className="font-mono text-[10px] text-slate-400">
+                                {sw.boundBook.id}
+                                {sw.shelfRackMismatch && (
+                                  <span className="ml-2 text-amber-300">
+                                    (Doc says S{sw.boundBook.shelf} R{sw.boundBook.rack} — LED uses S{sw.shelf} R{sw.rack})
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          ) : (
+                            <span className="text-slate-500">No book with book-id {sw.bookId}</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span
+                              className={`inline-flex rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-bold ${statusClass}`}
+                            >
+                              {sw.status}
+                            </span>
+                            {sw.shelfRackMismatch && (
+                              <span className="inline-flex rounded-full border border-amber-400/45 bg-amber-400/15 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-200">
+                                MISMATCH
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
-            <p className="font-mono text-[10px] text-slate-400">
-              Diff-only offline NVS writes preserve Flash wear. Serial CLI: <code className="text-emerald-300">nvs update</code> (diff-only sync of all 3 collections), <code className="text-emerald-300">time now</code> (replaces removed 30s clock broadcast), <code className="text-cyan-300">uptsw</code>, <code className="text-cyan-300">romsw</code>, <code className="text-cyan-300">testswitches</code>.
-            </p>
           </div>
         )}
 
-        {/* Inline Edit Conflict Guard Banner for `switches_connection` */}
-        {activeTab === COLLECTION_NAMES.SWITCHES_CONNECTION && editSwitchConflictError && (
+        {/* Inline Edit Conflict / Mismatch Notice for `book_names` */}
+        {activeTab === COLLECTION_NAMES.BOOKS && editBookCheck?.errors?.bookId && (
           <div
             role="alert"
             className="rounded-2xl border border-rose-400/45 bg-rose-500/15 px-4 py-2.5 font-mono text-xs text-rose-200 flex items-center gap-2"
           >
             <AlertTriangle className="h-4 w-4 shrink-0 text-rose-300" />
-            <span>{editSwitchConflictError}</span>
+            <span>{editBookCheck.errors.bookId}</span>
           </div>
         )}
-
-        {/* Add Switch Drawer / Bar */}
-        {activeTab === COLLECTION_NAMES.SWITCHES_CONNECTION && switchFormOpen && (
-          <form
-            onSubmit={handleCreateSwitch}
-            className="rounded-2xl bg-black/45 border border-cyan-300/30 p-4 sm:p-5 space-y-4"
-          >
-            <div className="flex items-center justify-between">
-              <span className="font-mono text-xs font-semibold uppercase tracking-wider text-cyan-300">
-                Configure Limit Switch Slot (`switches_connection` • Doc ID SW1–SW{MAX_LIMIT_SWITCHES})
+        {activeTab === COLLECTION_NAMES.BOOKS &&
+          !editBookCheck?.errors?.bookId &&
+          (editBookCheck?.warnings?.location || editBookCheck?.warnings?.shelf) && (
+            <div className="rounded-2xl border border-amber-400/40 bg-amber-400/10 px-4 py-2.5 font-mono text-xs text-amber-200 flex items-center gap-2">
+              <AlertTriangle className="h-4 w-4 shrink-0 text-amber-300" />
+              <span>
+                {editBookCheck.warnings.location || editBookCheck.warnings.shelf}
               </span>
-              <button
-                type="button"
-                onClick={() => setSwitchFormOpen(false)}
-                className="text-slate-400 hover:text-white"
-              >
-                <X className="h-4 w-4" />
-              </button>
             </div>
-
-            {(() => {
-              const trimmedPin = String(switchForm.pin ?? '').trim();
-              if (!trimmedPin) return null;
-              const pinCheck = getSwitchPinConstraints(Number(trimmedPin), {
-                boardType: boardProfile,
-              });
-              if (pinCheck.reason) {
-                return (
-                  <p
-                    className={`rounded-xl px-3 py-2 font-mono text-[11px] border ${
-                      pinCheck.allowed
-                        ? 'bg-amber-400/10 border-amber-400/30 text-amber-200'
-                        : 'bg-rose-500/15 border-rose-400/35 text-rose-200'
-                    }`}
-                  >
-                    {pinCheck.reason}
-                  </p>
-                );
-              }
-              return null;
-            })()}
-
-            {!addSwitchPinDup.valid && (
-              <p
-                role="alert"
-                className="rounded-xl px-3 py-2 font-mono text-[11px] border bg-rose-500/15 border-rose-400/35 text-rose-200"
-              >
-                {addSwitchPinDup.error}
-              </p>
-            )}
-
-            {!addSwitchBookDup.valid && (
-              <p
-                role="alert"
-                className="rounded-xl px-3 py-2 font-mono text-[11px] border bg-rose-500/15 border-rose-400/35 text-rose-200"
-              >
-                {addSwitchBookDup.error}
-              </p>
-            )}
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-12 gap-3 items-end">
-              <div className="lg:col-span-2">
-                <label className="block font-mono text-[10px] uppercase text-slate-400 mb-1">
-                  Doc ID (SW1–SW{MAX_LIMIT_SWITCHES})
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="SW1"
-                  value={switchForm.docId}
-                  onChange={(e) => {
-                    const val = e.target.value.toUpperCase();
-                    const numMatch = val.match(/^SW(\d+)/);
-                    setSwitchForm((f) => ({
-                      ...f,
-                      docId: val,
-                      switchId: numMatch ? numMatch[1] : f.switchId,
-                    }));
-                  }}
-                  className="w-full rounded-xl bg-black/60 border border-white/15 px-3 py-2 font-mono text-xs text-white focus:outline-none focus:border-cyan-400"
-                />
-              </div>
-
-              <div className="lg:col-span-1">
-                <label className="block font-mono text-[10px] uppercase text-slate-400 mb-1">
-                  ID #
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  max={MAX_LIMIT_SWITCHES}
-                  required
-                  value={switchForm.switchId}
-                  onChange={(e) => setSwitchForm((f) => ({ ...f, switchId: e.target.value }))}
-                  className="w-full rounded-xl bg-black/60 border border-white/15 px-2.5 py-2 font-mono text-xs text-white focus:outline-none focus:border-cyan-400"
-                />
-              </div>
-
-              <div className="lg:col-span-1">
-                <label className="block font-mono text-[10px] uppercase text-slate-400 mb-1">
-                  GPIO Pin
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  max={39}
-                  list="safe-switch-gpios"
-                  required
-                  value={switchForm.pin}
-                  onChange={(e) => {
-                    const nextPin = e.target.value;
-                    if (String(nextPin).trim() === '') {
-                      setSwitchForm((f) => ({ ...f, pin: nextPin }));
-                      return;
-                    }
-                    const c = getSwitchPinConstraints(Number(nextPin), { boardType: boardProfile });
-                    setSwitchForm((f) => ({
-                      ...f,
-                      pin: nextPin,
-                      pullup: c.requiredPullup || f.pullup,
-                    }));
-                  }}
-                  className="w-full rounded-xl bg-black/60 border border-white/15 px-2.5 py-2 font-mono text-xs text-white focus:outline-none focus:border-cyan-400"
-                />
-                <datalist id="safe-switch-gpios">
-                  {(boardProfile === '38pin'
-                    ? DEFAULT_SWITCH_GPIOS_38PIN
-                    : DEFAULT_SWITCH_GPIOS_30PIN
-                  ).map((g) => (
-                    <option key={g} value={g} />
-                  ))}
-                </datalist>
-              </div>
-
-              <div className="lg:col-span-2">
-                <label className="block font-mono text-[10px] uppercase text-slate-400 mb-1">
-                  Pull-Up Mode
-                </label>
-                <select
-                  value={switchForm.pullup}
-                  onChange={(e) => setSwitchForm((f) => ({ ...f, pullup: e.target.value }))}
-                  className="w-full rounded-xl bg-black/60 border border-white/15 px-2.5 py-2 font-mono text-xs text-white focus:outline-none focus:border-cyan-400"
-                >
-                  {SWITCH_PULLUP_MODES.map((m) => (
-                    <option key={m} value={m}>
-                      {m}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="lg:col-span-1">
-                <label className="block font-mono text-[10px] uppercase text-slate-400 mb-1">
-                  Shelf
-                </label>
-                <select
-                  value={switchForm.shelf}
-                  onChange={(e) => setSwitchForm((f) => ({ ...f, shelf: e.target.value }))}
-                  className="w-full rounded-xl bg-black/60 border border-white/15 px-2 py-2 font-mono text-xs text-white focus:outline-none focus:border-cyan-400"
-                >
-                  <option value="1">1 (L)</option>
-                  <option value="2">2 (R)</option>
-                </select>
-              </div>
-
-              <div className="lg:col-span-1">
-                <label className="block font-mono text-[10px] uppercase text-slate-400 mb-1">
-                  Rack
-                </label>
-                <select
-                  value={switchForm.rack}
-                  onChange={(e) => setSwitchForm((f) => ({ ...f, rack: e.target.value }))}
-                  className="w-full rounded-xl bg-black/60 border border-white/15 px-2 py-2 font-mono text-xs text-white focus:outline-none focus:border-cyan-400"
-                >
-                  <option value="1">1 (B)</option>
-                  <option value="2">2 (T)</option>
-                </select>
-              </div>
-
-              <div className="lg:col-span-1">
-                <label className="block font-mono text-[10px] uppercase text-slate-400 mb-1">
-                  Slot
-                </label>
-                <select
-                  value={switchForm.slot}
-                  onChange={(e) => setSwitchForm((f) => ({ ...f, slot: e.target.value }))}
-                  className="w-full rounded-xl bg-black/60 border border-white/15 px-2 py-2 font-mono text-xs text-white focus:outline-none focus:border-cyan-400"
-                >
-                  <option value="1">1</option>
-                  <option value="2">2</option>
-                  <option value="3">3</option>
-                </select>
-              </div>
-
-              <div className="lg:col-span-2">
-                <label className="block font-mono text-[10px] uppercase text-slate-400 mb-1">
-                  Pinned Book UID (Opt)
-                </label>
-                <input
-                  type="text"
-                  placeholder="Blank = auto"
-                  value={switchForm.bookUID}
-                  onChange={(e) =>
-                    setSwitchForm((f) => ({ ...f, bookUID: e.target.value.toUpperCase() }))
-                  }
-                  className="w-full rounded-xl bg-black/60 border border-white/15 px-3 py-2 font-mono text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-cyan-400"
-                />
-              </div>
-
-              <div className="lg:col-span-1">
-                <label className="block font-mono text-[10px] uppercase text-slate-400 mb-1">
-                  Active
-                </label>
-                <button
-                  type="button"
-                  onClick={() => setSwitchForm((f) => ({ ...f, active: !f.active }))}
-                  className={`w-full rounded-xl px-2.5 py-2 font-mono text-xs font-semibold border ${
-                    switchForm.active
-                      ? 'bg-emerald-400/20 border-emerald-400/40 text-emerald-200'
-                      : 'bg-rose-500/20 border-rose-400/40 text-rose-200'
-                  }`}
-                >
-                  {switchForm.active ? 'true' : 'false'}
-                </button>
-              </div>
-            </div>
-
-            <p className="font-mono text-[10px] text-amber-200/90">
-              If <code className="text-cyan-300">bookUID</code> is set here, leave <code className="text-cyan-300">slot</code> blank in <code className="text-cyan-300">book_names</code> so Pass 1a pinning stays unambiguous.
-            </p>
-
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-              <div className="flex items-center gap-2">
-                <label className="font-mono text-[10px] uppercase text-slate-400 whitespace-nowrap">
-                  Wiring:
-                </label>
-                <input
-                  type="text"
-                  value={switchForm.wiring}
-                  onChange={(e) => setSwitchForm((f) => ({ ...f, wiring: e.target.value }))}
-                  className="w-48 rounded-lg bg-black/60 border border-white/15 px-2.5 py-1.5 font-mono text-xs text-cyan-200 focus:outline-none focus:border-cyan-400"
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={adminAuth.mutationBusy || !addSwitchPinDup.valid || !addSwitchBookDup.valid}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-cyan-400/25 border border-cyan-300/50 px-5 py-2 text-xs font-semibold text-cyan-100 hover:bg-cyan-400/35 disabled:opacity-50"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Save Switch Config
-              </button>
-            </div>
-          </form>
-        )}
+          )}
 
         {/* Add Book Drawer / Bar */}
         {activeTab === COLLECTION_NAMES.BOOKS && bookFormOpen && (
@@ -1535,7 +1240,7 @@ export default function DeveloperAdminPanel({
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
-              <div className="lg:col-span-3">
+              <div className="lg:col-span-2">
                 <label className="block font-mono text-[10px] uppercase text-slate-400 mb-1">
                   RFID Tag UID (Hex Doc ID)
                 </label>
@@ -1567,7 +1272,23 @@ export default function DeveloperAdminPanel({
 
               <div className="lg:col-span-1">
                 <label className="block font-mono text-[10px] uppercase text-slate-400 mb-1">
-                  Shelf (1L/2R)
+                  book-id
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={255}
+                  placeholder="1–6"
+                  aria-label="book-id (1-6 maps to SW1-SW6)"
+                  value={bookForm.bookId}
+                  onChange={(e) => setBookForm((f) => ({ ...f, bookId: e.target.value }))}
+                  className="w-full rounded-xl bg-black/60 border border-white/15 px-2.5 py-2 font-mono text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-cyan-400"
+                />
+              </div>
+
+              <div className="lg:col-span-1">
+                <label className="block font-mono text-[10px] uppercase text-slate-400 mb-1">
+                  Shelf
                 </label>
                 <input
                   type="number"
@@ -1576,7 +1297,7 @@ export default function DeveloperAdminPanel({
                   required
                   value={bookForm.shelf}
                   onChange={(e) => setBookForm((f) => ({ ...f, shelf: e.target.value }))}
-                  className="w-full rounded-xl bg-black/60 border border-white/15 px-3 py-2 font-mono text-xs text-white focus:outline-none focus:border-cyan-400"
+                  className="w-full rounded-xl bg-black/60 border border-white/15 px-2.5 py-2 font-mono text-xs text-white focus:outline-none focus:border-cyan-400"
                 />
               </div>
 
@@ -1591,21 +1312,21 @@ export default function DeveloperAdminPanel({
                   required
                   value={bookForm.rack}
                   onChange={(e) => setBookForm((f) => ({ ...f, rack: e.target.value }))}
-                  className="w-full rounded-xl bg-black/60 border border-white/15 px-3 py-2 font-mono text-xs text-white focus:outline-none focus:border-cyan-400"
+                  className="w-full rounded-xl bg-black/60 border border-white/15 px-2.5 py-2 font-mono text-xs text-white focus:outline-none focus:border-cyan-400"
                 />
               </div>
 
               <div className="lg:col-span-1">
                 <label className="block font-mono text-[10px] uppercase text-slate-400 mb-1">
-                  Slot (Opt)
+                  Slot (Legacy)
                 </label>
                 <select
-                  aria-label="Slot (optional, 1-3)"
+                  aria-label="Slot (optional legacy, 1-3)"
                   value={bookForm.slot}
                   onChange={(e) => setBookForm((f) => ({ ...f, slot: e.target.value }))}
                   className="w-full rounded-xl bg-black/60 border border-white/15 px-2 py-2 font-mono text-xs text-white focus:outline-none focus:border-cyan-400"
                 >
-                  <option value="">Auto</option>
+                  <option value="">Unset</option>
                   <option value="1">Slot #1</option>
                   <option value="2">Slot #2</option>
                   <option value="3">Slot #3</option>
@@ -1619,7 +1340,7 @@ export default function DeveloperAdminPanel({
                 <button
                   type="button"
                   onClick={() => setBookForm((f) => ({ ...f, active: !f.active }))}
-                  className={`w-full rounded-xl px-3 py-2 font-mono text-xs font-semibold border ${
+                  className={`w-full rounded-xl px-2.5 py-2 font-mono text-xs font-semibold border ${
                     bookForm.active
                       ? 'bg-emerald-400/20 border-emerald-400/40 text-emerald-200'
                       : 'bg-rose-500/20 border-rose-400/40 text-rose-200'
@@ -1632,7 +1353,7 @@ export default function DeveloperAdminPanel({
               <div className="lg:col-span-2">
                 <button
                   type="submit"
-                  disabled={adminAuth.mutationBusy}
+                  disabled={adminAuth.mutationBusy || Boolean(addBookValidation.errors.bookId)}
                   className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-cyan-400/25 border border-cyan-300/50 px-4 py-2 text-xs font-semibold text-cyan-100 hover:bg-cyan-400/35 disabled:opacity-50"
                 >
                   <Plus className="h-3.5 w-3.5" />
@@ -1640,11 +1361,38 @@ export default function DeveloperAdminPanel({
                 </button>
               </div>
             </div>
+
+            {/* Live Switch Binding Preview */}
+            {addBookMatchedSwitch && (
+              <div className="rounded-xl bg-emerald-400/10 border border-emerald-400/30 px-3 py-2 font-mono text-[11px] text-emerald-200 flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  Mapped Switch Preview: <strong className="text-white">{addBookMatchedSwitch.docId}</strong> • GPIO {addBookMatchedSwitch.pin} • Rack {addBookMatchedSwitch.rack} ({addBookMatchedSwitch.rack === 1 ? 'Bottom' : 'Top'}) • Spot {addBookMatchedSwitch.slot} • LEDs {addBookMatchedSwitch.ledRange}
+                </span>
+                <span className="text-emerald-300/90">{addBookMatchedSwitch.pullup}</span>
+              </div>
+            )}
+
+            {addBookValidation.errors.bookId && (
+              <p
+                role="alert"
+                className="rounded-xl px-3 py-2 font-mono text-[11px] border bg-rose-500/15 border-rose-400/35 text-rose-200"
+              >
+                {addBookValidation.errors.bookId}
+              </p>
+            )}
+
+            {!addBookValidation.errors.bookId &&
+              (addBookValidation.warnings.location || addBookValidation.warnings.shelf) && (
+                <p className="rounded-xl px-3 py-2 font-mono text-[11px] border bg-amber-400/10 border-amber-400/35 text-amber-200">
+                  {addBookValidation.warnings.location || addBookValidation.warnings.shelf}
+                </p>
+              )}
+
             <p className="font-mono text-[10px] text-slate-400">
-              ESP32 Schema: UID max <code className="text-cyan-300">{NVS_MAX_UID_LENGTH}</code> hex chars (NVS key limit) •{' '}
-              <code className="text-cyan-300">shelf</code> (1=Left, 2=Right) •{' '}
-              <code className="text-cyan-300">rack</code> (1=Bottom, 2=Top) • Optional{' '}
-              <code className="text-cyan-300">slot</code> (1–3; omit when pinning via <code className="text-cyan-300">switches_connection.bookUID</code>).
+              Renaming a book or swapping its RFID tag keeps its switch as long as{' '}
+              <code className="text-cyan-300">book-id</code> stays the same. Current hardware is 1 shelf: Rack 1 (Bottom), Rack 2 (Top). UID max{' '}
+              <code className="text-cyan-300">{NVS_MAX_UID_LENGTH}</code> hex chars • Optional legacy{' '}
+              <code className="text-cyan-300">slot</code> (1–3, ignored for reserved SW1–SW6).
             </p>
           </form>
         )}
@@ -1730,50 +1478,51 @@ export default function DeveloperAdminPanel({
           </form>
         )}
 
-        {/* Universal Interactive Developer DataTable */}
-        <DataTable
-          collectionName={activeTab}
-          storageKey={`admin.${activeTab}`}
-          columns={columns}
-          rows={rows}
-          loading={activeCollection?.loading}
-          readOnly={false}
-          defaultSort={defaultSort}
-          editingRowId={editingRowId}
-          onStartEdit={
-            activeTab === COLLECTION_NAMES.COMMANDS_LOG ? undefined : handleStartEdit
-          }
-          onCancelEdit={() => {
-            setEditingRowId(null);
-            setEditDraft({});
-          }}
-          renderEditCells={renderEditCells}
-          onToggleActive={
-            activeTab === COLLECTION_NAMES.BOOKS ||
-            activeTab === COLLECTION_NAMES.STUDENTS ||
-            activeTab === COLLECTION_NAMES.SWITCHES_CONNECTION
-              ? handleToggleActive
-              : undefined
-          }
-          onInspectRow={(row) => setInspectedDoc(row)}
-          onDeleteRow={(row) =>
-            setDeleteTarget({
-              mode: 'single',
-              ids: [row.id],
-              rows: [row],
-              label: row.name || row.action || row.bookTitle || row.command || row.id,
-            })
-          }
-          onBulkDelete={(ids, selectedRows) =>
-            setDeleteTarget({
-              mode: 'bulk',
-              ids,
-              rows: selectedRows || ids.map((id) => ({ id })),
-              label: `${ids.length} selected documents`,
-            })
-          }
-          emptyMessage={`No documents found in Firestore "${activeTab}".`}
-        />
+        {/* Universal Interactive Developer DataTable (hidden on read-only Firmware Switch Map tab) */}
+        {activeTab !== COLLECTION_NAMES.SWITCHES_CONNECTION && (
+          <DataTable
+            collectionName={activeTab}
+            storageKey={`admin.${activeTab}`}
+            columns={columns}
+            rows={rows}
+            loading={activeCollection?.loading}
+            readOnly={false}
+            defaultSort={defaultSort}
+            editingRowId={editingRowId}
+            onStartEdit={
+              activeTab === COLLECTION_NAMES.COMMANDS_LOG ? undefined : handleStartEdit
+            }
+            onCancelEdit={() => {
+              setEditingRowId(null);
+              setEditDraft({});
+            }}
+            renderEditCells={renderEditCells}
+            onToggleActive={
+              activeTab === COLLECTION_NAMES.BOOKS ||
+              activeTab === COLLECTION_NAMES.STUDENTS
+                ? handleToggleActive
+                : undefined
+            }
+            onInspectRow={(row) => setInspectedDoc(row)}
+            onDeleteRow={(row) =>
+              setDeleteTarget({
+                mode: 'single',
+                ids: [row.id],
+                rows: [row],
+                label: row.name || row.action || row.bookTitle || row.command || row.id,
+              })
+            }
+            onBulkDelete={(ids, selectedRows) =>
+              setDeleteTarget({
+                mode: 'bulk',
+                ids,
+                rows: selectedRows || ids.map((id) => ({ id })),
+                label: `${ids.length} selected documents`,
+              })
+            }
+            emptyMessage={`No documents found in Firestore "${activeTab}".`}
+          />
+        )}
       </section>
 
       {/* Delete Confirmation Liquid Glass Modal */}

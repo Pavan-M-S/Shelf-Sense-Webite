@@ -30,8 +30,6 @@ export function getFriendlyEventInfo(eventType) {
 
 export function formatShelfLabel(shelf) {
   const n = Number(shelf);
-  if (n === 1) return 'Shelf 1 (Left)';
-  if (n === 2) return 'Shelf 2 (Right)';
   if (Number.isFinite(n) && n > 0) return `Shelf ${n}`;
   return 'Shelf —';
 }

@@ -15,7 +15,12 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { SWITCH_CLI_COMMANDS, formatHeapDelta, maskUid } from '../core/schemas.js';
+import {
+  SWITCH_CLI_COMMANDS,
+  formatHeapDelta,
+  getHardcodedSwitchForBookId,
+  maskUid,
+} from '../core/schemas.js';
 import { getFriendlyEventInfo } from '../core/friendlyLabels.js';
 import {
   buildCsvContent,
@@ -426,6 +431,33 @@ export default function DataTable({
           className={`inline-flex items-center rounded-full px-2.5 py-0.5 font-mono text-[10px] font-semibold whitespace-nowrap ${styleClass}`}
         >
           {val}
+        </span>
+      );
+    }
+
+    if (col.type === 'switchBadge') {
+      const sw = getHardcodedSwitchForBookId(row.bookId);
+      if (!sw) {
+        return (
+          <span className="inline-flex items-center rounded-full bg-white/[0.04] border border-white/10 px-2 py-0.5 font-mono text-[10px] text-slate-400 whitespace-nowrap">
+            Unmapped
+          </span>
+        );
+      }
+      const isMismatch =
+        row.active && (Number(row.shelf) !== sw.shelf || Number(row.rack) !== sw.rack);
+      return (
+        <span
+          title={`${sw.docId} • GPIO ${sw.pin} • S${sw.shelf} R${sw.rack} Spot ${sw.slot} • LEDs ${sw.ledRange}`}
+          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-[10px] font-semibold whitespace-nowrap border ${
+            isMismatch
+              ? 'bg-amber-400/15 text-amber-200 border-amber-400/35'
+              : 'bg-emerald-400/15 text-emerald-300 border-emerald-400/35'
+          }`}
+        >
+          <span>{sw.docId}</span>
+          <span className="opacity-75">• G{sw.pin}</span>
+          {isMismatch && <span className="text-amber-300">⚠</span>}
         </span>
       );
     }

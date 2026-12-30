@@ -102,7 +102,7 @@ const CAPABILITIES = [
     title: 'Smooth Dual-Task Speed',
     tag: 'Zero Waiting',
     description:
-      'One side handles instant card taps, lights, and screen prompts while the other quietly updates the online website every 15–30 seconds in the background.',
+      'One side handles instant card taps, lights, and screen prompts while the other quietly updates the online website every 15 seconds for member cards and every 30 seconds for books.',
     accent: 'indigo',
   },
   {
@@ -901,9 +901,9 @@ export default function CustomerShowcase({
 
               <div className="grid grid-cols-2 gap-3 pt-2">
                 <div className="liquid-glass rounded-2xl p-4">
-                  <div className="font-mono text-lg font-bold text-cyan-300">4 Shelves</div>
+                  <div className="font-mono text-lg font-bold text-cyan-300">2 Racks</div>
                   <p className="mt-1 text-xs text-slate-400">
-                    Each spot lights up green with soft white guide lights
+                    1 shelf with 6 guided spots (30 lights total)
                   </p>
                 </div>
                 <div className="liquid-glass rounded-2xl p-4">
@@ -967,16 +967,16 @@ export default function CustomerShowcase({
                   <g opacity={activeStepIdx === 2 ? 1 : 0.52} className="transition-opacity duration-500">
                     <rect x="302" y="28" width="104" height="106" rx="10" fill="var(--theme-svg-surface, #07141f)" stroke={activeStepIdx === 2 ? 'var(--theme-accent-2, #34d399)' : 'var(--glass-accent-border, rgba(255,255,255,0.2))'} strokeWidth="1.4" />
                     <text x="354" y="46" textAnchor="middle" fill="var(--theme-svg-muted, #94a3b8)" fontSize="8.5" fontFamily="Inter, sans-serif" fontWeight="600">SHELF LIGHTS</text>
-                    {[0, 1, 2, 3].map((z) => (
+                    {[0, 1].map((z) => (
                       <rect
                         key={z}
-                        x={314 + z * 21}
-                        y="60"
-                        width="16"
-                        height="38"
+                        x="314"
+                        y={58 + z * 24}
+                        width="80"
+                        height="18"
                         rx="4"
-                        fill={activeStepIdx === 2 && z === 0 ? 'var(--theme-accent-2, #34d399)' : 'color-mix(in srgb, var(--theme-svg-muted, #94a3b8) 16%, transparent)'}
-                        stroke={activeStepIdx === 2 && z === 0 ? 'var(--theme-accent, #6ee7b7)' : 'var(--glass-accent-border, rgba(255,255,255,0.18))'}
+                        fill={activeStepIdx === 2 && z === 1 ? 'var(--theme-accent-2, #34d399)' : 'color-mix(in srgb, var(--theme-svg-muted, #94a3b8) 16%, transparent)'}
+                        stroke={activeStepIdx === 2 && z === 1 ? 'var(--theme-accent, #6ee7b7)' : 'var(--glass-accent-border, rgba(255,255,255,0.18))'}
                         strokeWidth="1"
                       />
                     ))}
