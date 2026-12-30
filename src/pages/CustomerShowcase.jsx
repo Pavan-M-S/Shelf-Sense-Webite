@@ -29,7 +29,10 @@ import DataTable from '../components/DataTable.jsx';
 import HeroBookGraphic from '../components/HeroBookGraphic.jsx';
 import RawDocDrawer from '../components/RawDocDrawer.jsx';
 import SmartRackVisualizer from '../components/SmartRackVisualizer.jsx';
-import { COLLECTION_NAMES } from '../core/schemas.js';
+import {
+  COLLECTION_NAMES,
+  getHardcodedSwitchForBookId,
+} from '../core/schemas.js';
 import {
   formatLocationSummary,
   formatRackLabel,
@@ -489,7 +492,10 @@ export default function CustomerShowcase({
   const publicTabConfig = useMemo(() => {
     if (activeTab === COLLECTION_NAMES.BOOKS) {
       return {
-        rows: books,
+        rows: books.map((book) => ({
+          ...book,
+          slot: getHardcodedSwitchForBookId(book.bookId)?.slot ?? book.slot,
+        })),
         columns: PUBLIC_BOOK_COLUMNS,
         loading: collections[COLLECTION_NAMES.BOOKS]?.loading,
         maskUidKeys: [],
@@ -1358,7 +1364,8 @@ export default function CustomerShowcase({
                     Recent Activity
                   </span>
                   <span className="text-xs text-slate-400">
-                    {telemetry.totalLibraryLogs} updates
+                    {telemetry.totalLibraryLogs}{' '}
+                    {telemetry.totalLibraryLogs === 1 ? 'update' : 'updates'}
                   </span>
                 </div>
                 {telemetry.logsError ? (

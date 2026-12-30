@@ -236,7 +236,25 @@ describe('UI Components & Pages SSR Smoke Checks', () => {
     expect(techHtml).toContain('Needs Attention');
     expect(techHtml).toContain('Other Alerts');
     expect(techHtml).toContain('Spot 1');
+    expect(techHtml).toContain('2 updates');
+    // Option B book-id 4 (book8) has slot: null yet still resolves to SW4's Spot 1 in the public table
+    const tableSlice = techHtml.slice(techHtml.indexOf('<table'));
+    const book8RowMatch = tableSlice.match(/<tr[^>]*>[\s\S]*?book8[\s\S]*?<\/tr>/);
+    expect(book8RowMatch?.[0] || '').toContain('Spot 1');
+    expect(book8RowMatch?.[0] || '').not.toContain('>Any<');
     expect(techHtml).toContain('View-Only Mode');
+
+    const singularActivityHtml = renderToStaticMarkup(
+      <CustomerShowcase
+        collections={MOCK_COLLECTIONS}
+        telemetry={{ ...MOCK_TELEMETRY, totalLibraryLogs: 1 }}
+        registerSection={() => () => {}}
+        customerSection="tech"
+        onSelectCustomerSection={() => {}}
+      />
+    );
+    expect(singularActivityHtml).toContain('1 update');
+    expect(singularActivityHtml).not.toContain('1 updates');
     // Public view stays clean and jargon-free for everyday clients & visitors
     for (const html of [aboutHtml, techHtml]) {
       expect(html).not.toContain('Bulk Delete');
@@ -361,6 +379,8 @@ describe('UI Components & Pages SSR Smoke Checks', () => {
     expect(rackHtml).not.toContain('Preview Wrong-Spot Alert');
     expect(rackHtml).toContain('data-led-index="0"');
     expect(rackHtml).toContain('data-led-index="14"');
+    expect(rackHtml).toContain('flex-wrap');
+    expect(rackHtml).toContain('min-w-[84px]');
     expect(rackHtml).not.toContain('book_names');
     const cabinetHtml = rackHtml.slice(rackHtml.indexOf('shelf-cabinet'));
     expect(cabinetHtml.indexOf('>Rack 2 (Top)<')).toBeLessThan(

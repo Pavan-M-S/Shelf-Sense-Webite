@@ -355,7 +355,7 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false, 
                   </div>
 
                   {/* Upright Books or Empty Rack Placeholder */}
-                  <div className="min-h-[152px] flex items-end justify-evenly gap-2 sm:gap-3 pt-2 pb-3">
+                  <div className="min-h-[152px] flex flex-wrap items-end justify-center sm:flex-nowrap sm:justify-evenly gap-2.5 sm:gap-3 pt-2 pb-3">
                     {rackGroup.books.length === 0 ? (
                       <div className="w-full py-10 text-center rounded-xl border border-dashed border-white/10 bg-black/20">
                         <p className="text-xs text-slate-400">
@@ -373,7 +373,7 @@ export default function SmartRackVisualizer({ rackGroups = [], loading = false, 
                             type="button"
                             onClick={() => handleSelectBook(book)}
                             title={`${book.name} (${book.id})`}
-                            className={`shelf-book-card group relative flex-1 min-w-0 max-w-[144px] h-[140px] sm:h-[148px] rounded-xl border text-left flex flex-col justify-between transition-all duration-200 hover:-translate-y-1.5 focus:outline-none ${
+                            className={`shelf-book-card group relative min-w-[84px] flex-1 basis-[calc(33.333%-0.5rem)] sm:basis-auto sm:min-w-0 max-w-[144px] h-[140px] sm:h-[148px] rounded-xl border text-left flex flex-col justify-between transition-all duration-200 hover:-translate-y-1.5 focus:outline-none ${
                               isDense ? 'p-2' : 'p-2.5 sm:p-3'
                             } ${
                               isSelected
