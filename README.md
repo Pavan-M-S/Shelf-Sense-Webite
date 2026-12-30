@@ -34,12 +34,12 @@ ShelfSense prevents misplaced library books and speeds up shelf audits by pairin
    - Floating navbar with **2-part hover dropdown navigation** (`About Project` and `Tech & Live Data`), network **Online/Offline** indicator, live clock, Firestore connection status pill, and **Epic Crafterzz** brand mark.
    - Prominent **live Wrong-Shelf Alert banner** whenever `BOOK_WRONG_SHELF` (`WRONG_SHELF_PLACED`) is active, telling students which book was placed on the wrong slot and which Shelf / Rack it belongs to.
    - Multi-zone scroll-driven atmosphere (`useScrollAtmosphere`) and scrolling book/RFID vector backdrop (`ScrollBookBackdrop`).
-   - Live KPI strip, Problem/Solution exhibition overview, 4-step workflow, **Interactive Physical Shelf & Rack Map** (`SmartRackVisualizer`, Shelf 1 sorted strictly by `book-id` with Rack 2 Top = `#4–#6` above Rack 1 Bottom = `#1–#3`, unmapped extras excluded from the 6-spot cabinet), and searchable/sortable client-friendly catalogue & activity views.
+   - Live KPI strip, Problem/Solution exhibition overview, 4-step workflow, **Interactive Physical Shelf & Rack Map** (`SmartRackVisualizer`, fixed 3-column Left/Middle/Right Shelf 1 cabinet sorted strictly by `book-id` with Rack 2 Top = `#4–#6` above Rack 1 Bottom = `#1–#3`, unmapped extras excluded with a summary note, and no light preview UI), and searchable/sortable client-friendly catalogue & activity views (public `Books` table derives `Spot 1–3` from `book-id`, and `Recent Activity` uses singular/plural `update`/`updates` wording).
    - **Theme & Atmosphere Studio** (`ThemeSettingsModal`): **2 base modes** (**Dark** & **Light**), each with **12 color palettes** (`24` themes total), with personal browser override and instant fallback to the Admin global default.
 2. **Passcode-Protected Developer Admin Panel (`DeveloperAdminPanel.jsx`)** — Unlocked via `Admin Access` (`Ctrl+Shift+A` / `Cmd+Shift+A`):
    - Full real-time Cloud Firestore `onSnapshot` CRUD, inline editing, boolean toggles, multi-column sorting, faceted filters, column visibility persistence, CSV/JSON export, and raw JSON / ESP32 `serialOutput` / `stateBefore` / `stateAfter` inspector (`RawDocDrawer`, including `book-id` ↔ `SW#` binding preview).
    - Surfaces **`wrongShelfCount`** on the `Unsuccessful Logs` tab plus a **dismissible live Wrong-Shelf Alert banner**, and renders rose/red alert pills for `BOOK_WRONG_SHELF` and `WRONG_SHELF_PLACED`.
-   - Manages **`book_names`** (15-char NVS UID limit, `book-id` 1–6 → hardcoded `SW1–SW6`, duplicate active `book-id` error guard & `(shelf, rack)` mismatch warning), **`student_names`** (15-char NVS UID limit, `name` max 127 chars), read-only **Firmware Switch Map (`SW1–SW6`)**, split **`library_logs/records/{successful, unsuccessful, anonymous}`**, **`commands-log`** (`testswitches`, `nvs update`, `time now`, and heap delta telemetry), and global default theme publishing (**`site_settings/theme`**).
+   - Manages **`book_names`** (15-char NVS UID limit, `book-id` 1–6 → hardcoded `SW1–SW6` with clean green `SW# • G<pin>` pills and duplicate active `book-id` error guard), **`student_names`** (15-char NVS UID limit, `name` max 127 chars), read-only **Firmware Switch Map (`SW1–SW6`)**, split **`library_logs/records/{successful, unsuccessful, anonymous}`**, **`commands-log`** (`testswitches`, `nvs update`, `time now`, and heap delta telemetry), and global default theme publishing (**`site_settings/theme`**).
 
 ---
 
@@ -74,6 +74,7 @@ Shelf Sense Web/
 │   │   └── secrets.local.js            # Gitignored local passcode & Firebase config
 │   ├── core/                           # DOM-free, React Native reusable logic
 │   │   ├── authGuard.js                # Passcode verification & session manager
+│   │   ├── friendlyLabels.js           # Plain-English labels for public visitor views
 │   │   ├── liquidGlass.js              # SDF rounded-rect Snell's Law optics math
 │   │   ├── schemas.js                  # Collection schemas, validators & normalizers
 │   │   ├── tableEngine.js              # Sorting, filtering, pagination & CSV/JSON export
@@ -173,5 +174,6 @@ service cloud.firestore {
 
 ## Testing & Cross-Platform Readiness
 
-- Run `npm test` (Vitest) for auth guards, Firestore schemas/GPIO pin rules, table engine, theme definitions, Snell SDF optics math, and UI component tests.
+- Run `npm test` (Vitest — `24` unit & UI tests passing) for auth guards, Firestore schemas/GPIO pin rules, Option B `book-id` switch mappings, table engine, theme definitions, Snell SDF optics math, and UI component tests.
+- Responsive layouts (`1440×900` desktop, `768×1024` tablet, `390×844` mobile) and `gecko-optical` frosted glass rendering are verified in **Firefox**.
 - All business logic inside `src/core/` and `src/hooks/` is decoupled from browser DOM presentation so it can be shared directly with a React Native / Expo client.
