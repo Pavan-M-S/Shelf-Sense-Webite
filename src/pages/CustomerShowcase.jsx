@@ -380,27 +380,65 @@ export default function CustomerShowcase({
     };
   }, [manualStepSelected]);
 
-  // 60fps IntersectionObserver for scroll-reveal cards
+  // 60fps IntersectionObserver + scroll-past safety net for scroll-reveal cards
   useEffect(() => {
-    if (typeof window === 'undefined' || !('IntersectionObserver' in window)) {
-      return undefined;
+    if (typeof window === 'undefined') return undefined;
+
+    const targets = Array.from(document.querySelectorAll('.reveal-on-scroll'));
+    if (targets.length === 0) return undefined;
+
+    const markVisible = (el) => {
+      if (!el.classList.contains('is-visible')) {
+        el.classList.add('is-visible');
+      }
+    };
+
+    const revealInOrAboveViewport = () => {
+      const vh = window.innerHeight || 800;
+      for (const el of targets) {
+        if (el.classList.contains('is-visible')) continue;
+        const rect = el.getBoundingClientRect();
+        if (rect.top <= vh + 20) {
+          markVisible(el);
+        }
+      }
+    };
+
+    let observer = null;
+    if ('IntersectionObserver' in window) {
+      observer = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (entry.isIntersecting || entry.boundingClientRect.top <= (window.innerHeight || 800)) {
+              markVisible(entry.target);
+              observer.unobserve(entry.target);
+            }
+          }
+        },
+        { threshold: 0.01, rootMargin: '0px 0px 40px 0px' }
+      );
+      targets.forEach((el) => observer.observe(el));
+    } else {
+      targets.forEach(markVisible);
     }
 
-    const targets = document.querySelectorAll('.reveal-on-scroll');
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            entry.target.classList.add('is-visible');
-            observer.unobserve(entry.target);
-          }
-        }
-      },
-      { threshold: 0.12, rootMargin: '0px 0px -30px 0px' }
-    );
+    revealInOrAboveViewport();
 
-    targets.forEach((el) => observer.observe(el));
-    return () => observer.disconnect();
+    let frame = null;
+    const onScroll = () => {
+      if (frame !== null) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = null;
+        revealInOrAboveViewport();
+      });
+    };
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      if (observer) observer.disconnect();
+      window.removeEventListener('scroll', onScroll);
+      if (frame !== null) window.cancelAnimationFrame(frame);
+    };
   }, [customerSection]);
 
   const books = collections[COLLECTION_NAMES.BOOKS]?.data || [];
