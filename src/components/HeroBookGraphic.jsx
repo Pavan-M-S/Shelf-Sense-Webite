@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Radio, Sparkles, Volume2, WifiOff } from 'lucide-react';
 import { getFriendlyEventInfo } from '../core/friendlyLabels.js';
+import { getLcdScreenForEvent, getLcdScreenForStage } from '../core/lcdMessages.js';
 
 const SIMULATION_STAGES = [
   {
@@ -10,8 +11,6 @@ const SIMULATION_STAGES = [
     subtitle: 'Tap your library ID card to start',
     litZone: -1,
     indicator: 'STANDBY',
-    lcdLine1: 'Please Tap Your ',
-    lcdLine2: 'Student ID Card ',
   },
   {
     id: '2',
@@ -20,8 +19,6 @@ const SIMULATION_STAGES = [
     subtitle: 'Hold the book sticker over the reader',
     litZone: -1,
     indicator: 'CARD OK',
-    lcdLine1: 'ID OK! Welcome  ',
-    lcdLine2: 'Tap Your Book...',
   },
   {
     id: '3',
@@ -30,8 +27,6 @@ const SIMULATION_STAGES = [
     subtitle: 'Exact spot lights up with soft white guides',
     litZone: 0,
     indicator: 'SPOT LIT',
-    lcdLine1: 'Place Book At:  ',
-    lcdLine2: 'Shelf:1  Rack:1 ',
   },
   {
     id: '4',
@@ -40,8 +35,6 @@ const SIMULATION_STAGES = [
     subtitle: 'Friendly chime confirms the return live',
     litZone: 0,
     indicator: 'RETURNED',
-    lcdLine1: 'All Set! Book   ',
-    lcdLine2: 'Returned Safely ',
   },
 ];
 
@@ -53,6 +46,7 @@ const SHELF_ZONES = [
 export default function HeroBookGraphic({ telemetry }) {
   const [stageIndex, setStageIndex] = useState(2);
   const [autoCycle, setAutoCycle] = useState(true);
+  const [lcdTick, setLcdTick] = useState(0);
 
   useEffect(() => {
     if (!autoCycle) return undefined;
@@ -62,11 +56,39 @@ export default function HeroBookGraphic({ telemetry }) {
     return () => clearInterval(timer);
   }, [autoCycle]);
 
+  // Alternate 16×2 LCD pages every 2s for wrong-spot alerts & Step 3 guidance (mirrors main.cpp)
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setLcdTick((prev) => (prev + 1) % 1000);
+    }, 2000);
+    return () => clearInterval(timer);
+  }, []);
+
   const stage = SIMULATION_STAGES[stageIndex];
   const latestLog = telemetry?.latestLog;
+  const wrongShelfAlert = telemetry?.latestWrongShelfAlert || null;
   const hasLiveLog = Boolean(latestLog);
   const targetRack = latestLog?.rack > 0 ? latestLog.rack : '—';
   const targetShelf = latestLog?.shelf > 0 ? latestLog.shelf : '—';
+  const lcdScreen = wrongShelfAlert
+    ? getLcdScreenForEvent(wrongShelfAlert, { page: lcdTick % 2 })
+    : getLcdScreenForStage(stage.id, {
+        studentName: latestLog?.studentName || '',
+        bookTitle: latestLog?.bookTitle || '',
+        shelf: latestLog?.shelf > 0 ? latestLog.shelf : 1,
+        rack: latestLog?.rack > 0 ? latestLog.rack : 1,
+        remSec: 18 - (lcdTick % 6) * 2,
+        phase: lcdTick % 2 === 0 ? 'prompt' : 'rack',
+      });
+  const lcdModeLabel = wrongShelfAlert ? 'Alert' : '16×2 LCD';
+  const lcdBoxClasses =
+    lcdScreen.tone === 'alert'
+      ? 'bg-[#2a090d] border-rose-400/60 text-rose-200'
+      : 'bg-[#041d15] border-emerald-400/35 text-emerald-300';
+  const lcdHeaderClasses =
+    lcdScreen.tone === 'alert' ? 'text-rose-300/80' : 'text-emerald-400/70';
+  const lcdLine2Classes =
+    lcdScreen.tone === 'alert' ? 'text-rose-100' : 'text-emerald-200';
   const sampleTitle = hasLiveLog
     ? latestLog.eventType === 'STUDENT_SCAN_SUCCESS'
       ? `${latestLog.studentName || 'Student'} • Waiting for Book Scan`
@@ -337,14 +359,25 @@ export default function HeroBookGraphic({ telemetry }) {
               </div>
             </div>
 
-            {/* Simulated Shelf Screen */}
-            <div className="rounded-xl bg-[#041d15] border border-emerald-400/35 px-3 py-2 font-mono text-[11px] leading-snug text-emerald-300 shadow-inner">
-              <div className="flex items-center justify-between text-[9px] text-emerald-400/70 mb-0.5 font-sans uppercase tracking-wider">
+            {/* Simulated 16×2 Shelf LCD (exact character-for-character match to src/main.cpp) */}
+            <div
+              className={`rounded-xl border px-3 py-2 font-mono text-[11px] leading-snug shadow-inner transition-colors duration-300 ${lcdBoxClasses}`}
+            >
+              <div
+                className={`flex items-center justify-between text-[9px] mb-0.5 font-sans uppercase tracking-wider ${lcdHeaderClasses}`}
+              >
                 <span>Shelf Display Screen</span>
-                <span>Live</span>
+                <span>{lcdModeLabel}</span>
               </div>
-              <div className="tracking-wider">{stage.lcdLine1}</div>
-              <div className="tracking-wider text-emerald-200">{stage.lcdLine2}</div>
+              <div className="tracking-wider whitespace-pre" data-lcd-line="1">
+                {lcdScreen.line1}
+              </div>
+              <div
+                className={`tracking-wider whitespace-pre ${lcdLine2Classes}`}
+                data-lcd-line="2"
+              >
+                {lcdScreen.line2}
+              </div>
             </div>
           </div>
         </div>

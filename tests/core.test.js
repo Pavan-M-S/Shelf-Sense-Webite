@@ -48,6 +48,16 @@ import {
   getFriendlyEventInfo,
 } from '../src/core/friendlyLabels.js';
 import {
+  LCD_COLUMNS,
+  LCD_REFERENCE_ENTRIES,
+  LCD_SCREENS,
+  formatPlacementPromptScreen,
+  formatStudentGreetingLine,
+  getLcdScreenForEvent,
+  getLcdScreenForStage,
+  padLcd16,
+} from '../src/core/lcdMessages.js';
+import {
   DARK_THEMES,
   LIGHT_THEMES,
   THEME_MODES,
@@ -764,5 +774,114 @@ describe('friendlyLabels (plain-English public labels)', () => {
     expect(formatFriendlyReturnStatus('WRONG_SHELF_PLACED')).toBe('Placed in the wrong spot');
     expect(formatLocationSummary(1, 2, 3)).toBe('Shelf 1 • Rack 2 (Top) • Spot 3');
     expect(formatShelfLabel(2)).toBe(`Shelf ${2}`);
+  });
+});
+
+describe('lcdMessages (exact 16×2 LCD output from ESP32 main.cpp)', () => {
+  it('pads and truncates rows strictly to 16 HD44780 columns', () => {
+    expect(LCD_COLUMNS).toBe(16);
+    expect(padLcd16('Hello')).toBe('Hello           ');
+    expect(padLcd16('ABCDEFGHIJKLMNOPQRSTUVWXYZ')).toBe('ABCDEFGHIJKLMNOP');
+    expect(padLcd16('  Wrong Spot!   ').length).toBe(16);
+    for (const entry of LCD_REFERENCE_ENTRIES) {
+      expect(entry.line1.length).toBe(16);
+      expect(entry.line2.length).toBe(16);
+    }
+  });
+
+  it('matches main.cpp verbatim strings for stages 1–4 and greeting truncation', () => {
+    expect(getLcdScreenForStage('1')).toMatchObject({
+      line1: 'Please Tap Your ',
+      line2: 'Student ID Card ',
+    });
+    expect(formatStudentGreetingLine('')).toBe('Student Ready   ');
+    expect(formatStudentGreetingLine('atkisha bayena')).toBe('Hi atkisha bayen');
+    expect(getLcdScreenForStage('2', { studentName: 'S.Abdul Rehan' })).toMatchObject({
+      line1: 'Hi S.Abdul Rehan',
+      line2: 'Tap Book Tag... ',
+    });
+    expect(
+      formatPlacementPromptScreen({ shelf: 1, rack: 2, remSec: 18, phase: 'prompt' })
+    ).toMatchObject({
+      line1: 'Plz Put Book In ',
+      line2: 'Given Place 18s ',
+    });
+    expect(
+      formatPlacementPromptScreen({ shelf: 1, rack: 2, remSec: 9, phase: 'rack' })
+    ).toMatchObject({
+      line1: 'Shelf:1  Rack:2 ',
+      line2: 'Put Book ( 9s)  ',
+    });
+    expect(getLcdScreenForStage('4')).toMatchObject({
+      line1: 'Book Returned!  ',
+      line2: '  Successful!   ',
+      tone: 'success',
+    });
+  });
+
+  it('maps every Firestore eventType to its exact main.cpp 16×2 LCD screen', () => {
+    expect(getLcdScreenForEvent({ eventType: 'STUDENT_SCAN_SUCCESS', studentName: 'Pavan' })).toMatchObject({
+      line1: 'Hi Pavan        ',
+      line2: 'Tap Book Tag... ',
+    });
+    expect(getLcdScreenForEvent({ eventType: 'BOOK_RETURNED' })).toMatchObject(
+      LCD_SCREENS.BOOK_RETURNED
+    );
+    expect(getLcdScreenForEvent({ eventType: 'BOOK_NOT_RETURNED' })).toMatchObject(
+      LCD_SCREENS.BOOK_NOT_RETURNED
+    );
+    expect(getLcdScreenForEvent({ eventType: 'CARD_SUSPENDED' })).toMatchObject(
+      LCD_SCREENS.CARD_SUSPENDED
+    );
+    expect(getLcdScreenForEvent({ eventType: 'BOOK_SUSPENDED' })).toMatchObject(
+      LCD_SCREENS.BOOK_SUSPENDED
+    );
+    expect(getLcdScreenForEvent({ eventType: 'SESSION_TIMEOUT' })).toMatchObject(
+      LCD_SCREENS.SESSION_EXPIRED
+    );
+    expect(getLcdScreenForEvent({ eventType: 'WRONG_TAG_ORDER', bookTitle: 'Physics' })).toMatchObject(
+      LCD_SCREENS.WRONG_ORDER_STEP1
+    );
+    expect(getLcdScreenForEvent({ eventType: 'WRONG_TAG_ORDER', bookTitle: '' })).toMatchObject(
+      LCD_SCREENS.WRONG_ORDER_STEP2
+    );
+    expect(getLcdScreenForEvent({ eventType: 'SECURITY_ALERT', bookUID: '' })).toMatchObject(
+      LCD_SCREENS.SECURITY_STEP1
+    );
+    expect(getLcdScreenForEvent({ eventType: 'SECURITY_ALERT', bookUID: 'UNKNOWN' })).toMatchObject(
+      LCD_SCREENS.SECURITY_STEP2
+    );
+    expect(
+      getLcdScreenForEvent(
+        {
+          eventType: 'BOOK_WRONG_SHELF',
+          shelf: 1,
+          rack: 2,
+          bookId: 4,
+          switchInfo: 'SW#2 (GPIO33 S1R1#2) -> WRONG SLOT',
+        },
+        { page: 0 }
+      )
+    ).toMatchObject({
+      line1: 'Book Placed In  ',
+      line2: '  Wrong Spot!   ',
+      tone: 'alert',
+    });
+    expect(
+      getLcdScreenForEvent(
+        {
+          eventType: 'BOOK_WRONG_SHELF',
+          shelf: 1,
+          rack: 2,
+          bookId: 4,
+          switchInfo: 'SW#2 (GPIO33 S1R1#2) -> WRONG SLOT',
+        },
+        { page: 1 }
+      )
+    ).toMatchObject({
+      line1: 'Move To S1 R2#1 ',
+      line2: 'SW#2 Is Wrong!  ',
+      tone: 'alert',
+    });
   });
 });

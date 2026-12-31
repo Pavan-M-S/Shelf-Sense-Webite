@@ -364,8 +364,32 @@ describe('UI Components & Pages SSR Smoke Checks', () => {
     expect(heroHtml).toContain('Rack 2 (Top)');
     expect(heroHtml).toContain('Rack 1 (Bottom)');
     expect(heroHtml).toContain('1 shelf • 2 racks');
+    expect(heroHtml).toContain('16×2 LCD');
+    expect(heroHtml).toContain('Plz Put Book In ');
+    expect(heroHtml).toContain('Given Place 18s ');
     expect(heroHtml).not.toContain('RC522');
     expect(heroHtml).not.toContain('GPIO');
+
+    // Live wrong-shelf alert switches HeroBookGraphic LCD to exact main.cpp warning lines
+    const wrongAlertHeroHtml = renderToStaticMarkup(
+      <HeroBookGraphic
+        telemetry={{
+          ...MOCK_TELEMETRY,
+          latestWrongShelfAlert: {
+            id: '2026-12-31_100000',
+            eventType: 'BOOK_WRONG_SHELF',
+            bookTitle: 'book4',
+            bookId: 4,
+            shelf: 1,
+            rack: 2,
+            switchInfo: 'SW#2 (GPIO33 S1R1#2) -> WRONG SLOT',
+          },
+        }}
+      />
+    );
+    expect(wrongAlertHeroHtml).toContain('Book Placed In  ');
+    expect(wrongAlertHeroHtml).toContain('  Wrong Spot!   ');
+    expect(wrongAlertHeroHtml).toContain('Alert');
 
     const rackHtml = renderToStaticMarkup(
       <SmartRackVisualizer rackGroups={MOCK_TELEMETRY.rackGroups} />
@@ -705,5 +729,18 @@ describe('UI Components & Pages SSR Smoke Checks', () => {
     expect(adminAlertHtml).toContain('Physics Fundamentals');
     expect(adminAlertHtml).toContain('3 total in unsuccessful');
     expect(adminAlertHtml).toContain('3 wrong-shelf alerts');
+
+    // Developer RawDocDrawer shows both exact alternating 16x2 LCD screens for BOOK_WRONG_SHELF
+    const wrongLogDrawerHtml = renderToStaticMarkup(
+      <RawDocDrawer
+        doc={wrongShelfRow}
+        collectionName={COLLECTION_NAMES.LIBRARY_LOGS_UNSUCCESSFUL}
+        onClose={() => {}}
+      />
+    );
+    expect(wrongLogDrawerHtml).toContain('ESP32 16×2 LCD Output (from src/main.cpp)');
+    expect(wrongLogDrawerHtml).toContain('Book Placed In  ');
+    expect(wrongLogDrawerHtml).toContain('  Wrong Spot!   ');
+    expect(wrongLogDrawerHtml).toContain('SW#3 Is Wrong!  ');
   });
 });

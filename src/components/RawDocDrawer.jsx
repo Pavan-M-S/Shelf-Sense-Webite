@@ -6,9 +6,11 @@ import {
   SWITCH_CLI_COMMANDS,
   formatHeapDelta,
   getHardcodedSwitchForBookId,
+  isLibraryLogCollection,
   maskUid,
   toFirestoreSerializableDoc,
 } from '../core/schemas.js';
+import { getLcdScreenForEvent } from '../core/lcdMessages.js';
 import {
   formatFriendlyReturnStatus,
   formatLocationSummary,
@@ -281,6 +283,38 @@ export default function RawDocDrawer({
 
         {/* Scrollable Content */}
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
+          {isLibraryLogCollection(collectionName) && (() => {
+            const lcd = getLcdScreenForEvent(doc, { page: 0 });
+            const lcdAlt =
+              doc.eventType === 'BOOK_WRONG_SHELF'
+                ? getLcdScreenForEvent(doc, { page: 1 })
+                : null;
+            const boxClass =
+              lcd.tone === 'alert'
+                ? 'bg-[#2a090d] border-rose-400/55 text-rose-200'
+                : lcd.tone === 'warning'
+                ? 'bg-[#241b07] border-amber-400/45 text-amber-200'
+                : 'bg-[#041d15] border-emerald-400/35 text-emerald-300';
+            return (
+              <div className="rounded-2xl bg-black/40 border border-white/10 p-4 space-y-2.5">
+                <span className="font-mono text-[10px] uppercase tracking-wider text-slate-400 block">
+                  ESP32 16×2 LCD Output (from src/main.cpp)
+                </span>
+                <div className="flex flex-wrap gap-2.5">
+                  <div className={`rounded-xl border px-3 py-2 font-mono text-xs leading-snug shadow-inner ${boxClass}`}>
+                    <div className="whitespace-pre tracking-wider">{lcd.line1}</div>
+                    <div className="whitespace-pre tracking-wider opacity-90">{lcd.line2}</div>
+                  </div>
+                  {lcdAlt && (
+                    <div className={`rounded-xl border px-3 py-2 font-mono text-xs leading-snug shadow-inner ${boxClass}`}>
+                      <div className="whitespace-pre tracking-wider">{lcdAlt.line1}</div>
+                      <div className="whitespace-pre tracking-wider opacity-90">{lcdAlt.line2}</div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
           {collectionName === COLLECTION_NAMES.BOOKS && (() => {
             const mappedSw = getHardcodedSwitchForBookId(doc.bookId);
             const hasMismatch =

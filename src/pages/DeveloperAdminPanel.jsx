@@ -35,6 +35,7 @@ import {
   isLibraryLogCollection,
   validateBookInput,
 } from '../core/schemas.js';
+import { LCD_REFERENCE_ENTRIES } from '../core/lcdMessages.js';
 import {
   DARK_THEMES,
   DEFAULT_THEME_BY_MODE,
@@ -1184,6 +1185,39 @@ export default function DeveloperAdminPanel({
                   })}
                 </tbody>
               </table>
+            </div>
+
+            {/* Exact 16×2 LCD Message Reference (verbatim from src/main.cpp) */}
+            <div className="rounded-2xl border border-emerald-400/25 bg-black/30 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+                  ESP32 16×2 LCD Message Reference (src/main.cpp)
+                </span>
+                <span className="font-mono text-[10px] text-slate-400">
+                  Exact 16-column space-padded output
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5">
+                {LCD_REFERENCE_ENTRIES.map((entry) => (
+                  <div
+                    key={entry.label}
+                    className="rounded-xl border border-white/10 bg-black/40 p-2.5 space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[11px] font-semibold text-slate-200 truncate">
+                        {entry.label}
+                      </span>
+                      <span className="font-mono text-[9px] text-slate-500 shrink-0">
+                        {entry.source}
+                      </span>
+                    </div>
+                    <div className="rounded-lg bg-[#041d15] border border-emerald-400/30 px-2 py-1.5 font-mono text-[10.5px] leading-snug text-emerald-300">
+                      <div className="whitespace-pre tracking-wide">{entry.line1}</div>
+                      <div className="whitespace-pre tracking-wide text-emerald-200">{entry.line2}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         )}
