@@ -8,12 +8,17 @@ import React from 'react';
 export default function ScrollBookBackdrop({
   scrollProgress = 0,
   themeMode = 'dark',
+  enabled = true,
+  tier = 'full',
 }) {
-  const p = Math.min(Math.max(scrollProgress, 0), 1);
+  if (!enabled || tier === 'lite') return null;
+
+  const isFull = tier === 'full';
+  const p = isFull ? Math.min(Math.max(scrollProgress, 0), 1) : 0;
   const isLight = themeMode === 'light';
   const strokeOpacity = isLight ? 0.14 : 0.16;
 
-  // Smooth GPU parallax displacements driven by page scroll
+  // Smooth GPU parallax displacements driven by page scroll (static on balanced tier)
   const leftBookY = Math.round(p * -260);
   const leftBookRot = (-8 + p * 18).toFixed(2);
 
@@ -36,8 +41,10 @@ export default function ScrollBookBackdrop({
         className="hidden sm:block absolute top-[18%] left-[3%] w-28 md:w-36"
         style={{
           opacity: strokeOpacity,
-          transform: `translate3d(0, ${leftBookY}px, 0) rotate(${leftBookRot}deg)`,
-          willChange: 'transform',
+          transform: isFull
+            ? `translate3d(0, ${leftBookY}px, 0) rotate(${leftBookRot}deg)`
+            : `rotate(${leftBookRot}deg)`,
+          ...(isFull ? { willChange: 'transform' } : {}),
         }}
       >
         <svg viewBox="0 0 120 140" className="w-full h-auto" fill="none">
@@ -101,8 +108,10 @@ export default function ScrollBookBackdrop({
         className="hidden md:block absolute top-[46%] right-[4%] w-36 lg:w-44"
         style={{
           opacity: strokeOpacity,
-          transform: `translate3d(0, ${rightOpenBookY}px, 0) rotate(${rightOpenBookRot}deg)`,
-          willChange: 'transform',
+          transform: isFull
+            ? `translate3d(0, ${rightOpenBookY}px, 0) rotate(${rightOpenBookRot}deg)`
+            : `rotate(${rightOpenBookRot}deg)`,
+          ...(isFull ? { willChange: 'transform' } : {}),
         }}
       >
         <svg viewBox="0 0 160 120" className="w-full h-auto" fill="none">
@@ -135,8 +144,10 @@ export default function ScrollBookBackdrop({
         className="hidden lg:block absolute top-[78%] left-[4%] w-36"
         style={{
           opacity: strokeOpacity * 0.9,
-          transform: `translate3d(${Math.round(p * 32)}px, ${midStackY}px, 0)`,
-          willChange: 'transform',
+          transform: isFull
+            ? `translate3d(${Math.round(p * 32)}px, ${midStackY}px, 0)`
+            : undefined,
+          ...(isFull ? { willChange: 'transform' } : {}),
         }}
       >
         <svg viewBox="0 0 140 110" className="w-full h-auto" fill="none">
@@ -154,8 +165,10 @@ export default function ScrollBookBackdrop({
         className="hidden xl:block absolute top-[82%] right-[6%] w-32"
         style={{
           opacity: strokeOpacity * 0.9,
-          transform: `translate3d(0, ${rfidChipY}px, 0) rotate(${rfidRot}deg)`,
-          willChange: 'transform',
+          transform: isFull
+            ? `translate3d(0, ${rfidChipY}px, 0) rotate(${rfidRot}deg)`
+            : undefined,
+          ...(isFull ? { willChange: 'transform' } : {}),
         }}
       >
         <svg viewBox="0 0 120 120" className="w-full h-auto" fill="none">

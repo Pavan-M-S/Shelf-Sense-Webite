@@ -4,18 +4,37 @@ import PasscodeModal from './components/PasscodeModal.jsx';
 import ScrollBookBackdrop from './components/ScrollBookBackdrop.jsx';
 import ThemeSettingsModal from './components/ThemeSettingsModal.jsx';
 import {
+  DEFAULT_ADMIN_PERF_CONFIG,
+  PERF_MODES,
+  parseDeviceInfo,
+  resolvePerformanceSettings,
+  sanitizeAdminPerfConfig,
+  sanitizePerfMode,
+} from './core/devicePerformance.js';
+import {
   DEFAULT_THEME_BY_MODE,
   THEME_MODES,
   getThemeById,
 } from './core/themes.js';
 import { useScrollAtmosphere } from './hooks/useScrollAtmosphere.js';
 import { useShelfAdmin } from './hooks/useShelfAdmin.js';
+import { useSitePerfDefault } from './hooks/useSitePerfDefault.js';
 import { useSiteThemeDefault } from './hooks/useSiteThemeDefault.js';
 import CustomerShowcase from './pages/CustomerShowcase.jsx';
 
 const DeveloperAdminPanel = lazy(() => import('./pages/DeveloperAdminPanel.jsx'));
 
 const THEME_OVERRIDE_KEY = 'shelfsense.theme.override.v1';
+const PERF_OVERRIDE_KEY = 'shelfsense.perf.mode.v1';
+
+function readStoredPerfMode() {
+  if (typeof window === 'undefined') return PERF_MODES.AUTO;
+  try {
+    return sanitizePerfMode(window.localStorage.getItem(PERF_OVERRIDE_KEY));
+  } catch {
+    return PERF_MODES.AUTO;
+  }
+}
 
 function readStoredOverride() {
   if (typeof window === 'undefined') return null;
@@ -47,6 +66,7 @@ export default function App() {
   });
 
   const { globalDefault, publishGlobalThemeDefault } = useSiteThemeDefault();
+  const { globalPerfConfig, publishGlobalPerfConfig } = useSitePerfDefault();
 
   const [mode, setMode] = useState(() =>
     adminAuth.isUnlocked ? 'admin' : 'customer'
@@ -56,6 +76,66 @@ export default function App() {
   const [themeModalOpen, setThemeModalOpen] = useState(false);
 
   const [personalOverride, setPersonalOverride] = useState(() => readStoredOverride());
+  const [userPerfMode, setUserPerfMode] = useState(() => readStoredPerfMode());
+  const [adminPerfPreview, setAdminPerfPreview] = useState(null);
+  const [viewportWidth, setViewportWidth] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 1280
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const onResize = () => setViewportWidth(window.innerWidth);
+    window.addEventListener('resize', onResize, { passive: true });
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  const deviceInfo = useMemo(
+    () => parseDeviceInfo({ viewportWidth }),
+    [viewportWidth]
+  );
+
+  const effectiveAdminPerfConfig = useMemo(
+    () => sanitizeAdminPerfConfig(adminPerfPreview || globalPerfConfig || DEFAULT_ADMIN_PERF_CONFIG),
+    [adminPerfPreview, globalPerfConfig]
+  );
+
+  const perfSettings = useMemo(
+    () =>
+      resolvePerformanceSettings({
+        userMode: userPerfMode,
+        adminConfig: effectiveAdminPerfConfig,
+        deviceInfo,
+      }),
+    [deviceInfo, effectiveAdminPerfConfig, userPerfMode]
+  );
+
+  // Persist user's personal performance override
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      if (userPerfMode === PERF_MODES.AUTO) {
+        window.localStorage.removeItem(PERF_OVERRIDE_KEY);
+      } else {
+        window.localStorage.setItem(PERF_OVERRIDE_KEY, userPerfMode);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, [userPerfMode]);
+
+  // Apply performance tier flags and scaled blur/animation CSS custom properties on :root
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const root = document.documentElement;
+    root.dataset.perfTier = perfSettings.tier;
+    root.dataset.enableBlur = String(perfSettings.enableBackdropBlur);
+    root.dataset.enableSnell = String(perfSettings.enableSnellRefraction);
+    root.dataset.enableReveal = String(perfSettings.enableScrollReveal);
+    root.dataset.enableParallax = String(perfSettings.enableScrollParallax);
+    for (const [k, v] of Object.entries(perfSettings.cssVars)) {
+      root.style.setProperty(k, v);
+    }
+  }, [perfSettings]);
 
   // Resolve active theme: personal override unless superseded by a newer Admin global broadcast
   const activeThemePref = useMemo(() => {
@@ -115,6 +195,8 @@ export default function App() {
     enabled: mode === 'customer',
     themeMode: activeThemePref.mode,
     themeId: activeThemePref.themeId,
+    enablePointerHighlights: perfSettings.enablePointerHighlights,
+    enableScrollParallax: perfSettings.enableScrollParallax,
   });
 
   // Sync theme variables onto :root so portals/modals/scrollbars always reflect active theme
@@ -213,6 +295,17 @@ export default function App() {
     return saved;
   };
 
+  const handlePublishGlobalPerf = async (nextConfig) => {
+    const saved = await publishGlobalPerfConfig(nextConfig);
+    setAdminPerfPreview(null);
+    return saved;
+  };
+
+  const handleResetAllAppearance = () => {
+    handleResetToSiteDefault();
+    setUserPerfMode(PERF_MODES.AUTO);
+  };
+
   const handleSelectCustomerSection = (sectionId, anchorId = null) => {
     const nextSection = sectionId === 'tech' ? 'tech' : 'about';
     setCustomerSection(nextSection);
@@ -247,6 +340,8 @@ export default function App() {
       <ScrollBookBackdrop
         scrollProgress={scrollProgress}
         themeMode={activeThemePref.mode}
+        enabled={perfSettings.enableScrollParallax}
+        tier={perfSettings.tier}
       />
 
       <Navbar
@@ -259,6 +354,7 @@ export default function App() {
         onLockAdmin={handleLockAdmin}
         isAdminUnlocked={adminAuth.isUnlocked}
         telemetry={telemetry}
+        enableSnellRefraction={perfSettings.enableSnellRefraction}
       />
 
       {mode === 'admin' && adminAuth.isUnlocked ? (
@@ -288,6 +384,11 @@ export default function App() {
             }}
             globalThemeDefault={globalDefault}
             onPublishGlobalTheme={handlePublishGlobalTheme}
+            perfSettings={perfSettings}
+            globalPerfConfig={globalPerfConfig}
+            onPreviewPerfConfig={(cfg) => setAdminPerfPreview(sanitizeAdminPerfConfig(cfg))}
+            onClearPerfPreview={() => setAdminPerfPreview(null)}
+            onPublishGlobalPerfConfig={handlePublishGlobalPerf}
           />
         </Suspense>
       ) : (
@@ -315,8 +416,11 @@ export default function App() {
         themeId={activeThemePref.themeId}
         onChangeMode={handleChangeThemeMode}
         onSelectTheme={handleSelectThemeId}
-        hasPersonalOverride={activeThemePref.isOverridden}
-        onResetToSiteDefault={handleResetToSiteDefault}
+        hasPersonalOverride={activeThemePref.isOverridden || userPerfMode !== PERF_MODES.AUTO}
+        onResetToSiteDefault={handleResetAllAppearance}
+        perfMode={userPerfMode}
+        onChangePerfMode={(next) => setUserPerfMode(sanitizePerfMode(next))}
+        perfSettings={perfSettings}
       />
     </div>
   );

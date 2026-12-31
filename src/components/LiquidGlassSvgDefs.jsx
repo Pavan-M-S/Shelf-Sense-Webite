@@ -17,12 +17,19 @@ export default function LiquidGlassSvgDefs({
   bezel = 14,
   thickness = 16,
   ior = 1.5,
+  enabled = true,
 }) {
   const [filterSpec, setFilterSpec] = useState(null);
 
   useEffect(() => {
-    if (typeof window === 'undefined' || !targetRef?.current) return undefined;
-    if (detectRefractionEngine() !== 'blink') return undefined;
+    if (!enabled || typeof window === 'undefined' || !targetRef?.current) {
+      setFilterSpec(null);
+      return undefined;
+    }
+    if (detectRefractionEngine() !== 'blink') {
+      setFilterSpec(null);
+      return undefined;
+    }
 
     const el = targetRef.current;
     let rafId = null;
@@ -79,9 +86,9 @@ export default function LiquidGlassSvgDefs({
       if (ro) ro.disconnect();
       if (rafId !== null) window.cancelAnimationFrame(rafId);
     };
-  }, [bezel, ior, radius, targetRef, thickness]);
+  }, [bezel, enabled, ior, radius, targetRef, thickness]);
 
-  if (!filterSpec) return null;
+  if (!enabled || !filterSpec) return null;
 
   return (
     <svg

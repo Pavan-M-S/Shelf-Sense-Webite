@@ -7,11 +7,13 @@ import {
   Cpu,
   Database,
   Eye,
+  Gauge,
   Globe,
   LockOpen,
   Moon,
   Palette,
   Plus,
+  RotateCcw,
   ShieldCheck,
   Sun,
   Terminal,
@@ -35,6 +37,11 @@ import {
   isLibraryLogCollection,
   validateBookInput,
 } from '../core/schemas.js';
+import {
+  DEFAULT_ADMIN_PERF_CONFIG,
+  PERF_MODE_LIST,
+  sanitizeAdminPerfConfig,
+} from '../core/devicePerformance.js';
 import { LCD_REFERENCE_ENTRIES } from '../core/lcdMessages.js';
 import {
   DARK_THEMES,
@@ -86,6 +93,11 @@ export default function DeveloperAdminPanel({
   onPreviewTheme,
   globalThemeDefault,
   onPublishGlobalTheme,
+  perfSettings = null,
+  globalPerfConfig = DEFAULT_ADMIN_PERF_CONFIG,
+  onPreviewPerfConfig,
+  onClearPerfPreview,
+  onPublishGlobalPerfConfig,
 }) {
   const [activeTab, setActiveTab] = useState(COLLECTION_NAMES.BOOKS);
   const [inspectedDoc, setInspectedDoc] = useState(null);
@@ -99,6 +111,19 @@ export default function DeveloperAdminPanel({
     () => globalThemeDefault?.themeId || DEFAULT_THEME_BY_MODE[THEME_MODES.DARK]
   );
   const [publishingTheme, setPublishingTheme] = useState(false);
+
+  // Performance & Custom Graphics Studio state (saved to Firestore site_settings/performance)
+  const [perfPanelOpen, setPerfPanelOpen] = useState(false);
+  const [draftPerf, setDraftPerf] = useState(() =>
+    sanitizeAdminPerfConfig(globalPerfConfig || DEFAULT_ADMIN_PERF_CONFIG)
+  );
+  const [publishingPerf, setPublishingPerf] = useState(false);
+
+  useEffect(() => {
+    if (!perfPanelOpen) {
+      setDraftPerf(sanitizeAdminPerfConfig(globalPerfConfig || DEFAULT_ADMIN_PERF_CONFIG));
+    }
+  }, [globalPerfConfig, perfPanelOpen]);
 
   // Sync draft studio with Firestore global theme updates when panel is collapsed or reloaded
   useEffect(() => {
@@ -632,6 +657,43 @@ export default function DeveloperAdminPanel({
     }
   };
 
+  const updateDraftPerf = (patch) => {
+    setDraftPerf((prev) => {
+      const next = sanitizeAdminPerfConfig({ ...prev, ...patch });
+      if (onPreviewPerfConfig) onPreviewPerfConfig(next);
+      return next;
+    });
+  };
+
+  const handlePublishGlobalPerf = async () => {
+    if (!onPublishGlobalPerfConfig) return;
+    setPublishingPerf(true);
+    try {
+      const saved = await onPublishGlobalPerfConfig(draftPerf);
+      notify(
+        'success',
+        `Site performance defaults saved (${saved.defaultMode.toUpperCase()} • Blur ${saved.blurIntensity}% • Motion ${saved.animationIntensity}%).`
+      );
+    } catch (err) {
+      notify(
+        'error',
+        err?.message?.includes('permission')
+          ? 'Firestore denied writing to site_settings/performance. Allow read/write on site_settings/{docId} in Firestore Rules.'
+          : err?.message || 'Failed to save global performance defaults.'
+      );
+    } finally {
+      setPublishingPerf(false);
+    }
+  };
+
+  const PERF_FEATURE_TOGGLES = [
+    { key: 'enableBackdropBlur', label: 'Backdrop Blur', desc: 'Frosted glass blur behind cards & modals' },
+    { key: 'enableSnellRefraction', label: 'Snell Navbar Lens', desc: 'Chromium/Blink Full-tier optical edge bend' },
+    { key: 'enableScrollParallax', label: 'Scroll Parallax', desc: 'Floating book/RFID background layers' },
+    { key: 'enablePointerHighlights', label: 'Pointer Highlights', desc: 'Dynamic cursor-tracking glass sheen' },
+    { key: 'enableScrollReveal', label: 'Scroll Reveals', desc: 'Fade/slide-in section transitions' },
+  ];
+
   return (
     <main className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 pt-24 sm:pt-28 pb-20 space-y-6">
       {/* Top Admin Control Header Bar */}
@@ -674,6 +736,21 @@ export default function DeveloperAdminPanel({
           >
             <Palette className="h-4 w-4 text-cyan-300" />
             <span>Default Theme</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setDraftPerf(sanitizeAdminPerfConfig(globalPerfConfig || DEFAULT_ADMIN_PERF_CONFIG));
+              setPerfPanelOpen((v) => {
+                if (v && onClearPerfPreview) onClearPerfPreview();
+                return !v;
+              });
+            }}
+            className="liquid-glass-pill inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold text-white hover:bg-white/15 transition-colors"
+          >
+            <Gauge className="h-4 w-4 text-emerald-300" />
+            <span>Performance</span>
           </button>
 
           <button
@@ -806,6 +883,239 @@ export default function DeveloperAdminPanel({
             <X className="h-4 w-4" />
           </button>
         </div>
+      )}
+
+      {/* Global Default Theme For All Visitors Studio */}
+      {perfPanelOpen && (
+        <section className="liquid-glass rounded-3xl p-5 sm:p-6 space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-4">
+            <div className="flex items-center gap-3">
+              <span className="inline-flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-400/15 border border-emerald-300/30 text-emerald-300">
+                <Gauge className="h-5 w-5" />
+              </span>
+              <div>
+                <h2 className="text-base sm:text-lg font-bold text-white">
+                  Adaptive Performance &amp; Custom Graphics
+                </h2>
+                <p className="text-xs text-slate-400">
+                  Saved in Firestore (<code className="font-mono text-cyan-300">site_settings/performance</code>). Tune default tier, blur %, motion %, and visual effects for all visitors.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const fresh = sanitizeAdminPerfConfig(DEFAULT_ADMIN_PERF_CONFIG);
+                  setDraftPerf(fresh);
+                  if (onPreviewPerfConfig) onPreviewPerfConfig(fresh);
+                }}
+                className="liquid-glass-pill inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold text-slate-200 hover:bg-white/15 transition-colors"
+              >
+                <RotateCcw className="h-3.5 w-3.5 text-cyan-300" />
+                <span>Reset 100%</span>
+              </button>
+              <button
+                type="button"
+                disabled={publishingPerf}
+                onClick={handlePublishGlobalPerf}
+                className="inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold text-slate-950 bg-gradient-to-r from-[#00f0ff] to-[#34d399] hover:brightness-110 disabled:opacity-50 transition-all shadow-cyan-pulse"
+              >
+                <Check className="h-3.5 w-3.5" />
+                <span>{publishingPerf ? 'Saving...' : 'Save Default for All'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (onClearPerfPreview) onClearPerfPreview();
+                  setPerfPanelOpen(false);
+                }}
+                aria-label="Close performance studio"
+                className="rounded-xl p-1.5 text-slate-400 hover:text-white hover:bg-white/10"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+
+          {/* Live Device Detection Readout */}
+          {perfSettings?.deviceInfo && (
+            <div className="rounded-2xl bg-black/35 border border-white/10 p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div className="space-y-1">
+                <span className="font-mono text-[10px] uppercase tracking-wider text-cyan-300 block">
+                  Your Detected Device &amp; Browser Profile
+                </span>
+                <p className="text-xs sm:text-sm font-semibold text-white">
+                  {perfSettings.deviceInfo.osLabel} • {perfSettings.deviceInfo.browserLabel}{' '}
+                  <span className="font-mono text-xs text-slate-400">
+                    ({perfSettings.deviceInfo.engine})
+                  </span>
+                </p>
+                <p className="font-mono text-[11px] text-slate-400">
+                  RAM: {perfSettings.deviceInfo.deviceMemory ? `${perfSettings.deviceInfo.deviceMemory} GB` : '—'} •
+                  CPU: {perfSettings.deviceInfo.hardwareConcurrency ? `${perfSettings.deviceInfo.hardwareConcurrency} cores` : '—'} •
+                  Viewport: {perfSettings.deviceInfo.viewportWidth || '—'}px •
+                  color-mix: {perfSettings.deviceInfo.supportsColorMix ? 'YES' : 'NO'} •
+                  blur: {perfSettings.deviceInfo.supportsBackdropFilter ? 'YES' : 'NO'}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <span className="rounded-full bg-emerald-400/15 border border-emerald-400/35 px-3 py-1 font-mono text-[11px] font-bold text-emerald-200 uppercase">
+                  Auto Tier: {perfSettings.recommendedTier}
+                </span>
+                <span className="rounded-full bg-cyan-400/15 border border-cyan-300/35 px-3 py-1 font-mono text-[11px] font-semibold text-cyan-200">
+                  Active: {perfSettings.tier.toUpperCase()} ({perfSettings.effectiveBlurPercent}% blur / {perfSettings.effectiveAnimPercent}% motion)
+                </span>
+              </div>
+            </div>
+          )}
+
+          {/* Default Tier Selector */}
+          <div className="space-y-2">
+            <span className="font-mono text-[10px] uppercase tracking-wider text-slate-400 block">
+              Site-Wide Default Mode (Visitors on &ldquo;Auto&rdquo; follow this)
+            </span>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 max-w-xl p-1 rounded-2xl bg-black/35 border border-white/10">
+              {PERF_MODE_LIST.map((m) => {
+                const selected = draftPerf.defaultMode === m;
+                return (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => updateDraftPerf({ defaultMode: m })}
+                    className={`rounded-xl py-2 px-3 text-xs font-semibold capitalize transition-all ${
+                      selected
+                        ? 'bg-gradient-to-r from-[#00f0ff]/25 to-[#34d399]/20 border border-cyan-300/50 text-white'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {m}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Custom Percentage Sliders */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="rounded-2xl bg-black/35 border border-white/10 p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="admin-blur-slider" className="text-xs font-semibold text-white">
+                  Glass Blur Intensity
+                </label>
+                <span className="font-mono text-sm font-bold text-cyan-300">
+                  {draftPerf.blurIntensity}%
+                </span>
+              </div>
+              <input
+                id="admin-blur-slider"
+                type="range"
+                min={0}
+                max={100}
+                step={5}
+                value={draftPerf.blurIntensity}
+                onChange={(e) => updateDraftPerf({ blurIntensity: Number(e.target.value) })}
+                className="w-full accent-cyan-400 cursor-pointer"
+              />
+              <div className="flex flex-wrap gap-1.5">
+                {[0, 25, 50, 75, 100].map((pct) => (
+                  <button
+                    key={pct}
+                    type="button"
+                    onClick={() => updateDraftPerf({ blurIntensity: pct })}
+                    className={`rounded-full px-2.5 py-0.5 font-mono text-[10px] border transition-colors ${
+                      draftPerf.blurIntensity === pct
+                        ? 'bg-cyan-400/20 border-cyan-300/50 text-cyan-200 font-bold'
+                        : 'bg-white/[0.04] border-white/10 text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {pct}%
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="rounded-2xl bg-black/35 border border-white/10 p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="admin-anim-slider" className="text-xs font-semibold text-white">
+                  Animation &amp; Motion Intensity
+                </label>
+                <span className="font-mono text-sm font-bold text-emerald-300">
+                  {draftPerf.animationIntensity}%
+                </span>
+              </div>
+              <input
+                id="admin-anim-slider"
+                type="range"
+                min={0}
+                max={100}
+                step={5}
+                value={draftPerf.animationIntensity}
+                onChange={(e) => updateDraftPerf({ animationIntensity: Number(e.target.value) })}
+                className="w-full accent-emerald-400 cursor-pointer"
+              />
+              <div className="flex flex-wrap gap-1.5">
+                {[0, 25, 50, 75, 100].map((pct) => (
+                  <button
+                    key={pct}
+                    type="button"
+                    onClick={() => updateDraftPerf({ animationIntensity: pct })}
+                    className={`rounded-full px-2.5 py-0.5 font-mono text-[10px] border transition-colors ${
+                      draftPerf.animationIntensity === pct
+                        ? 'bg-emerald-400/20 border-emerald-300/50 text-emerald-200 font-bold'
+                        : 'bg-white/[0.04] border-white/10 text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {pct}%
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Granular Feature Toggles */}
+          <div className="space-y-2">
+            <span className="font-mono text-[10px] uppercase tracking-wider text-slate-400 block">
+              Custom Feature Toggles
+            </span>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+              {PERF_FEATURE_TOGGLES.map((feat) => {
+                const enabled = Boolean(draftPerf[feat.key]);
+                return (
+                  <button
+                    key={feat.key}
+                    type="button"
+                    role="switch"
+                    aria-checked={enabled}
+                    onClick={() => updateDraftPerf({ [feat.key]: !enabled })}
+                    className={`text-left rounded-2xl border p-3 transition-all ${
+                      enabled
+                        ? 'bg-emerald-400/10 border-emerald-400/35'
+                        : 'bg-black/30 border-white/10 opacity-75'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-white">{feat.label}</span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 font-mono text-[9px] font-bold ${
+                          enabled
+                            ? 'bg-emerald-400/20 text-emerald-200'
+                            : 'bg-white/10 text-slate-400'
+                        }`}
+                      >
+                        {enabled ? 'ON' : 'OFF'}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[10px] text-slate-400 leading-snug">
+                      {feat.desc}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </section>
       )}
 
       {/* Global Default Theme For All Visitors Studio */}

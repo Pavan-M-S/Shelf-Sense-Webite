@@ -317,6 +317,7 @@ describe('UI Components & Pages SSR Smoke Checks', () => {
 
     expect(adminHtml).toContain('ADMIN WRITE MODE UNLOCKED');
     expect(adminHtml).toContain('Default Theme');
+    expect(adminHtml).toContain('Performance');
     expect(adminHtml).toContain('Add Book');
     expect(adminHtml).toContain('book_names');
     expect(adminHtml).toContain('book-id');
@@ -496,16 +497,48 @@ describe('UI Components & Pages SSR Smoke Checks', () => {
         onSelectTheme={() => {}}
         hasPersonalOverride
         onResetToSiteDefault={() => {}}
+        perfMode="auto"
+        onChangePerfMode={() => {}}
+        perfSettings={{
+          tier: 'balanced',
+          source: 'auto',
+          recommendedTier: 'balanced',
+          effectiveBlurPercent: 45,
+          effectiveAnimPercent: 65,
+          deviceInfo: {
+            osLabel: 'Android 14',
+            browserLabel: 'Chrome 131',
+            deviceMemory: 6,
+          },
+        }}
       />
     );
     expect(themeLightHtml).toContain('Daylight Sky');
     expect(themeLightHtml).toContain('Graphite Frost');
     expect(themeLightHtml).toContain('Use Site Default');
+    expect(themeLightHtml).toContain('Performance &amp; Graphics');
+    expect(themeLightHtml).toContain('Auto');
+    expect(themeLightHtml).toContain('Balanced');
+    expect(themeLightHtml).toContain('Lite');
+    expect(themeLightHtml).toContain('Android 14 • Chrome 131');
+    expect(themeLightHtml).toContain('Blur 45% • Motion 65%');
 
     const backdropHtml = renderToStaticMarkup(
-      <ScrollBookBackdrop scrollProgress={0.5} themeMode="dark" />
+      <ScrollBookBackdrop scrollProgress={0.5} themeMode="dark" enabled tier="full" />
     );
     expect(backdropHtml).toContain('<svg');
+    expect(backdropHtml).toContain('will-change:transform');
+
+    const balancedBackdropHtml = renderToStaticMarkup(
+      <ScrollBookBackdrop scrollProgress={0.5} themeMode="dark" enabled tier="balanced" />
+    );
+    expect(balancedBackdropHtml).toContain('<svg');
+    expect(balancedBackdropHtml).not.toContain('will-change:transform');
+
+    const liteBackdropHtml = renderToStaticMarkup(
+      <ScrollBookBackdrop scrollProgress={0.5} themeMode="dark" enabled={false} tier="lite" />
+    );
+    expect(liteBackdropHtml).toBe('');
   });
 
   it('handles edge cases: customer vs admin sync badge errors, STUDENT_SCAN_SUCCESS, and switch drawer', () => {

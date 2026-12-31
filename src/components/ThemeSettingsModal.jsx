@@ -1,11 +1,19 @@
 import React, { useEffect } from 'react';
-import { Check, Moon, Palette, Sun, X } from 'lucide-react';
+import { Check, Gauge, Moon, Palette, Sun, X } from 'lucide-react';
+import { PERF_MODES } from '../core/devicePerformance.js';
 import {
   DARK_THEMES,
   LIGHT_THEMES,
   THEME_MODES,
   getThemesForMode,
 } from '../core/themes.js';
+
+const PERF_OPTIONS = [
+  { id: PERF_MODES.AUTO, label: 'Auto', desc: 'Smart fit' },
+  { id: PERF_MODES.FULL, label: 'Full', desc: 'All glass' },
+  { id: PERF_MODES.BALANCED, label: 'Balanced', desc: 'Light blur' },
+  { id: PERF_MODES.LITE, label: 'Lite', desc: 'Max speed' },
+];
 
 export default function ThemeSettingsModal({
   isOpen,
@@ -16,6 +24,9 @@ export default function ThemeSettingsModal({
   onSelectTheme,
   hasPersonalOverride = false,
   onResetToSiteDefault,
+  perfMode = PERF_MODES.AUTO,
+  onChangePerfMode,
+  perfSettings = null,
 }) {
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -174,6 +185,71 @@ export default function ThemeSettingsModal({
             })}
           </div>
         </div>
+
+        {/* Performance & Graphics Selector: Auto / Full / Balanced / Lite */}
+        {onChangePerfMode && (
+          <div className="mt-5 pt-4 border-t border-white/10 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-slate-400">
+                <Gauge className="h-3.5 w-3.5 text-cyan-300" />
+                Performance &amp; Graphics
+              </span>
+              {perfSettings && (
+                <span className="font-mono text-[10px] text-emerald-300">
+                  Active: {perfSettings.tier.toUpperCase()} • Blur {perfSettings.effectiveBlurPercent}% • Motion {perfSettings.effectiveAnimPercent}%
+                </span>
+              )}
+            </div>
+
+            <div
+              className={`grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 rounded-2xl border ${
+                isLight
+                  ? 'bg-slate-900/[0.06] border-slate-900/[0.08]'
+                  : 'bg-black/35 border-white/10'
+              }`}
+            >
+              {PERF_OPTIONS.map((opt) => {
+                const selected = perfMode === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => onChangePerfMode(opt.id)}
+                    className={`rounded-xl px-2.5 py-2 text-center transition-all ${
+                      selected
+                        ? isLight
+                          ? 'bg-white/95 border border-cyan-400/60 text-slate-950 shadow-sm'
+                          : 'bg-cyan-400/20 border border-cyan-300/50 text-white shadow-cyan-pulse'
+                        : isLight
+                        ? 'border border-transparent text-slate-600 hover:bg-white/50 hover:text-slate-950'
+                        : 'border border-transparent text-slate-300 hover:bg-white/5 hover:text-white'
+                    }`}
+                  >
+                    <span className="block text-xs font-semibold">{opt.label}</span>
+                    <span className="block text-[10px] text-slate-400">{opt.desc}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {perfSettings?.deviceInfo && (
+              <p className="text-[11px] text-slate-400 leading-relaxed">
+                Detected:{' '}
+                <span className="text-slate-200 font-medium">
+                  {perfSettings.deviceInfo.osLabel} • {perfSettings.deviceInfo.browserLabel}
+                </span>
+                {perfSettings.deviceInfo.deviceMemory
+                  ? ` • ${perfSettings.deviceInfo.deviceMemory} GB RAM`
+                  : ''}
+                {' → '}
+                <span className="text-cyan-300 font-medium capitalize">
+                  {perfSettings.recommendedTier}
+                </span>
+                {perfSettings.source === 'admin' ? ' (site default override active)' : ''}
+              </p>
+            )}
+          </div>
+        )}
 
         {/* Footer */}
         <div className="mt-5 pt-4 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">

@@ -58,6 +58,7 @@ export default function Navbar({
   onLockAdmin,
   isAdminUnlocked,
   telemetry,
+  enableSnellRefraction = true,
 }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [openMenuId, setOpenMenuId] = useState(null);
@@ -182,6 +183,7 @@ export default function Navbar({
         bezel={14}
         thickness={16}
         ior={1.5}
+        enabled={enableSnellRefraction}
       />
       <nav
         ref={navRef}

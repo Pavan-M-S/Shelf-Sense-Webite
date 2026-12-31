@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { mixHexColors } from '../core/devicePerformance.js';
 import {
   GLASS_OPTICS_DEFAULTS,
   computeLightOptics,
@@ -52,6 +53,8 @@ export function useScrollAtmosphere(options = {}) {
     enabled = true,
     themeMode = THEME_MODES.DARK,
     themeId = 'cyber-cyan',
+    enablePointerHighlights = true,
+    enableScrollParallax = true,
   } = options;
 
   const [activeZone, setActiveZone] = useState('zone-a');
@@ -95,7 +98,7 @@ export function useScrollAtmosphere(options = {}) {
     };
 
     applyOpticsVars(0);
-    if (prefersReducedMotion) return undefined;
+    if (prefersReducedMotion || !enablePointerHighlights) return undefined;
 
     const handlePointerMove = (e) => {
       const vw = Math.max(window.innerWidth, 1);
@@ -124,11 +127,13 @@ export function useScrollAtmosphere(options = {}) {
         pointerRafRef.current = null;
       }
     };
-  }, []);
+  }, [enablePointerHighlights]);
 
   useEffect(() => {
-    if (!enabled || typeof window === 'undefined') {
+    if (!enabled || !enableScrollParallax || typeof window === 'undefined') {
       setActiveZone('zone-a');
+      setScrollProgress(0);
+      setParallaxOffset(0);
       return undefined;
     }
 
@@ -143,13 +148,15 @@ export function useScrollAtmosphere(options = {}) {
       setScrollProgress(progress);
       setParallaxOffset(Math.round(y * 0.18));
 
-      const optics = computeLightOptics({
-        pointerX: pointerRef.current.x,
-        pointerY: pointerRef.current.y,
-        scrollProgress: progress,
-      });
-      document.documentElement.style.setProperty('--lg-angle', `${optics.lightAngleDeg}deg`);
-      document.documentElement.style.setProperty('--lg-caustic-shift', `${optics.causticShiftPx}px`);
+      if (enablePointerHighlights) {
+        const optics = computeLightOptics({
+          pointerX: pointerRef.current.x,
+          pointerY: pointerRef.current.y,
+          scrollProgress: progress,
+        });
+        document.documentElement.style.setProperty('--lg-angle', `${optics.lightAngleDeg}deg`);
+        document.documentElement.style.setProperty('--lg-caustic-shift', `${optics.causticShiftPx}px`);
+      }
 
       const viewportMid = window.innerHeight * 0.42;
       let chosenZone = 'zone-a';
@@ -190,7 +197,7 @@ export function useScrollAtmosphere(options = {}) {
         window.cancelAnimationFrame(rafRef.current);
       }
     };
-  }, [enabled]);
+  }, [enabled, enablePointerHighlights, enableScrollParallax]);
 
   const activeTheme = useMemo(
     () => getThemeById(themeMode, themeId),
@@ -201,24 +208,25 @@ export function useScrollAtmosphere(options = {}) {
     const base = ATMOSPHERE_ZONES[activeZone] || ATMOSPHERE_ZONES['zone-a'];
     const isLight = themeMode === THEME_MODES.LIGHT;
 
-    // Derive Zone B / C / D backgrounds directly from activeTheme.bg so every Dark/Light color palette coordinates cleanly
+    // Derive Zone B / C / D backgrounds using pure-JS hex mixing so older browsers without
+    // color-mix() support (Chrome < 111, iOS < 16.2, Firefox < 113) render every theme accurately.
     const bgColor =
       !enabled || activeZone === 'zone-a'
         ? activeTheme.bg
         : activeZone === 'zone-b'
-        ? `color-mix(in srgb, ${activeTheme.bg} ${isLight ? '94%' : '93%'}, ${activeTheme.accent})`
+        ? mixHexColors(activeTheme.bg, activeTheme.accent, isLight ? 0.94 : 0.93)
         : activeZone === 'zone-c'
         ? activeRatio < 0.6
-          ? `color-mix(in srgb, ${activeTheme.bg} ${isLight ? '90%' : '89%'}, ${activeTheme.accent2})`
-          : `color-mix(in srgb, ${activeTheme.bg} ${isLight ? '92%' : '91%'}, ${activeTheme.accent2})`
-        : `color-mix(in srgb, ${activeTheme.bg} ${isLight ? '95%' : '95%'}, ${activeTheme.accent})`;
+          ? mixHexColors(activeTheme.bg, activeTheme.accent2, isLight ? 0.9 : 0.89)
+          : mixHexColors(activeTheme.bg, activeTheme.accent2, isLight ? 0.92 : 0.91)
+        : mixHexColors(activeTheme.bg, activeTheme.accent, isLight ? 0.95 : 0.95);
 
     const svgSurface = isLight
-      ? `color-mix(in srgb, ${activeTheme.bg} 78%, #ffffff)`
-      : `color-mix(in srgb, ${activeTheme.bg} 82%, ${activeTheme.accent})`;
+      ? mixHexColors(activeTheme.bg, '#ffffff', 0.78)
+      : mixHexColors(activeTheme.bg, activeTheme.accent, 0.82);
     const svgSurfaceAlt = isLight
-      ? `color-mix(in srgb, ${activeTheme.bg} 86%, ${activeTheme.accent2})`
-      : `color-mix(in srgb, ${activeTheme.bg} 82%, ${activeTheme.accent2})`;
+      ? mixHexColors(activeTheme.bg, activeTheme.accent2, 0.86)
+      : mixHexColors(activeTheme.bg, activeTheme.accent2, 0.82);
 
     return {
       ...base,

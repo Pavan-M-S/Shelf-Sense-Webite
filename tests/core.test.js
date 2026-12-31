@@ -48,6 +48,16 @@ import {
   getFriendlyEventInfo,
 } from '../src/core/friendlyLabels.js';
 import {
+  DEFAULT_ADMIN_PERF_CONFIG,
+  PERF_MODES,
+  PERF_TIERS,
+  detectRecommendedPerfTier,
+  mixHexColors,
+  parseDeviceInfo,
+  resolvePerformanceSettings,
+  sanitizeAdminPerfConfig,
+} from '../src/core/devicePerformance.js';
+import {
   LCD_COLUMNS,
   LCD_REFERENCE_ENTRIES,
   LCD_SCREENS,
@@ -883,5 +893,160 @@ describe('lcdMessages (exact 16×2 LCD output from ESP32 main.cpp)', () => {
       line2: 'SW#2 Is Wrong!  ',
       tone: 'alert',
     });
+  });
+});
+
+describe('devicePerformance (OS/browser/hardware adaptive tiers & hex mixing)', () => {
+  it('mixes hex colors accurately without relying on CSS color-mix()', () => {
+    expect(mixHexColors('#000000', '#ffffff', 0.5)).toBe('#808080');
+    expect(mixHexColors('#04080a', '#00f0ff', 1)).toBe('#04080a');
+    expect(mixHexColors('#04080a', '#00f0ff', 0)).toBe('#00f0ff');
+    expect(mixHexColors('#fff', '#000', 0.5)).toBe('#808080');
+  });
+
+  it('classifies old phones, older browsers, low RAM, and reduced-motion as lite', () => {
+    const oldAndroid = parseDeviceInfo({
+      navigator: {
+        userAgent:
+          'Mozilla/5.0 (Linux; Android 9; Redmi Note 6 Pro) AppleWebKit/537.36 Chrome/89.0.4389.105 Mobile Safari/537.36',
+        deviceMemory: 3,
+        hardwareConcurrency: 4,
+      },
+      viewportWidth: 360,
+      coarsePointer: true,
+      supportsColorMix: false,
+      supportsBackdropFilter: true,
+    });
+    expect(oldAndroid.osName).toBe('Android');
+    expect(oldAndroid.osVersion).toBe(9);
+    expect(oldAndroid.browserName).toBe('Chrome');
+    expect(oldAndroid.browserVersion).toBe(89);
+    expect(detectRecommendedPerfTier(oldAndroid).tier).toBe(PERF_TIERS.LITE);
+
+    const oldIos = parseDeviceInfo({
+      navigator: {
+        userAgent:
+          'Mozilla/5.0 (iPhone; CPU iPhone OS 15_6 like Mac OS X) AppleWebKit/605.1.15 Version/15.6 Mobile/15E148 Safari/604.1',
+      },
+      viewportWidth: 390,
+      coarsePointer: true,
+      supportsColorMix: false,
+      supportsBackdropFilter: true,
+    });
+    expect(oldIos.osName).toBe('iOS');
+    expect(oldIos.osVersion).toBe(15.6);
+    expect(oldIos.browserName).toBe('Safari');
+    expect(detectRecommendedPerfTier(oldIos).tier).toBe(PERF_TIERS.LITE);
+
+    const oldFirefox = parseDeviceInfo({
+      navigator: {
+        userAgent: 'Mozilla/5.0 (X11; Linux x86_64; rv:102.0) Gecko/20100101 Firefox/102.0',
+      },
+      viewportWidth: 1440,
+      supportsColorMix: true,
+      supportsBackdropFilter: true,
+    });
+    expect(detectRecommendedPerfTier(oldFirefox).tier).toBe(PERF_TIERS.LITE);
+
+    const saveDataUser = parseDeviceInfo({
+      navigator: {
+        userAgent: 'Mozilla/5.0 (X11; Linux x86_64) Chrome/131.0.0.0 Safari/537.36',
+        deviceMemory: 8,
+        hardwareConcurrency: 8,
+        connection: { saveData: true },
+      },
+      viewportWidth: 1440,
+      supportsColorMix: true,
+      supportsBackdropFilter: true,
+    });
+    expect(detectRecommendedPerfTier(saveDataUser).tier).toBe(PERF_TIERS.LITE);
+  });
+
+  it('classifies modern phones/tablets as balanced and desktops as full', () => {
+    const modernPhone = parseDeviceInfo({
+      navigator: {
+        userAgent:
+          'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36',
+        deviceMemory: 8,
+        hardwareConcurrency: 8,
+      },
+      viewportWidth: 412,
+      coarsePointer: true,
+      supportsColorMix: true,
+      supportsBackdropFilter: true,
+    });
+    expect(detectRecommendedPerfTier(modernPhone).tier).toBe(PERF_TIERS.BALANCED);
+
+    const desktopChrome = parseDeviceInfo({
+      navigator: {
+        userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0.0.0 Safari/537.36',
+        deviceMemory: 16,
+        hardwareConcurrency: 12,
+      },
+      viewportWidth: 1440,
+      coarsePointer: false,
+      supportsColorMix: true,
+      supportsBackdropFilter: true,
+    });
+    expect(desktopChrome.osLabel).toBe('Windows 10/11');
+    expect(desktopChrome.browserLabel).toBe('Chrome 131');
+    expect(detectRecommendedPerfTier(desktopChrome).tier).toBe(PERF_TIERS.FULL);
+  });
+
+  it('applies user overrides, admin defaults, and % sliders with safe clamping', () => {
+    const clamped = sanitizeAdminPerfConfig({
+      defaultMode: 'invalid',
+      blurIntensity: 180,
+      animationIntensity: -20,
+      enableSnellRefraction: false,
+    });
+    expect(clamped).toMatchObject({
+      defaultMode: PERF_MODES.AUTO,
+      blurIntensity: 100,
+      animationIntensity: 0,
+      enableSnellRefraction: false,
+    });
+
+    const desktopBlink = parseDeviceInfo({
+      navigator: {
+        userAgent: 'Mozilla/5.0 (X11; Linux x86_64) Chrome/131.0.0.0 Safari/537.36',
+        deviceMemory: 8,
+        hardwareConcurrency: 8,
+      },
+      viewportWidth: 1440,
+      supportsColorMix: true,
+      supportsBackdropFilter: true,
+    });
+
+    // Admin sets 50% blur and 40% motion on Full tier
+    const scaled = resolvePerformanceSettings({
+      userMode: PERF_MODES.AUTO,
+      adminConfig: {
+        ...DEFAULT_ADMIN_PERF_CONFIG,
+        blurIntensity: 50,
+        animationIntensity: 40,
+      },
+      deviceInfo: desktopBlink,
+    });
+    expect(scaled.tier).toBe(PERF_TIERS.FULL);
+    expect(scaled.effectiveBlurPercent).toBe(50);
+    expect(scaled.effectiveAnimPercent).toBe(40);
+    expect(scaled.cssVars['--perf-blur-card']).toBe('10px');
+    expect(scaled.enableSnellRefraction).toBe(true);
+
+    // User override Lite forces 0% blur & disables Snell/parallax/reveal
+    const userLite = resolvePerformanceSettings({
+      userMode: PERF_MODES.LITE,
+      adminConfig: { ...DEFAULT_ADMIN_PERF_CONFIG, defaultMode: PERF_MODES.FULL },
+      deviceInfo: desktopBlink,
+    });
+    expect(userLite.source).toBe('user');
+    expect(userLite.tier).toBe(PERF_TIERS.LITE);
+    expect(userLite.enableBackdropBlur).toBe(false);
+    expect(userLite.enableSnellRefraction).toBe(false);
+    expect(userLite.enableScrollParallax).toBe(false);
+    expect(userLite.enableScrollReveal).toBe(false);
+    expect(userLite.effectiveBlurPercent).toBe(0);
+    expect(userLite.effectiveAnimPercent).toBe(0);
   });
 });
