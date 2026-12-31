@@ -35,19 +35,24 @@ ShelfSense prevents misplaced library books and speeds up shelf audits by pairin
    - Prominent **live Wrong-Shelf Alert banner** whenever `BOOK_WRONG_SHELF` (`WRONG_SHELF_PLACED`) is active, telling students which book was placed on the wrong slot and which Shelf / Rack it belongs to.
    - Multi-zone scroll-driven atmosphere (`useScrollAtmosphere`) and scrolling book/RFID vector backdrop (`ScrollBookBackdrop`).
    - Live KPI strip, Problem/Solution exhibition overview, 4-step workflow, **Interactive Physical Shelf & Rack Map** (`SmartRackVisualizer`, fixed 3-column Left/Middle/Right Shelf 1 cabinet sorted strictly by `book-id` with Rack 2 Top = `#4–#6` above Rack 1 Bottom = `#1–#3`, unmapped extras excluded with a summary note, and no light preview UI), and searchable/sortable client-friendly catalogue & activity views (public `Books` table derives `Spot 1–3` from `book-id`, and `Recent Activity` uses singular/plural `update`/`updates` wording).
-   - **Theme & Atmosphere Studio** (`ThemeSettingsModal`): **2 base modes** (**Dark** & **Light**), each with **12 color palettes** (`24` themes total), with personal browser override and instant fallback to the Admin global default.
+   - **Theme & Atmosphere Studio** (`ThemeSettingsModal`): **2 base modes** (**Dark** & **Light**), each with **12 color palettes** (`24` themes total), plus a **Performance & Graphics** selector (**`Auto` / `Full` / `Balanced` / `Lite`**) with live detected OS/browser/tier readout, personal browser override, and instant fallback to the Admin global default.
 2. **Passcode-Protected Developer Admin Panel (`DeveloperAdminPanel.jsx`)** — Unlocked via `Admin Access` (`Ctrl+Shift+A` / `Cmd+Shift+A`):
    - Full real-time Cloud Firestore `onSnapshot` CRUD, inline editing, boolean toggles, multi-column sorting, faceted filters, column visibility persistence, CSV/JSON export, and raw JSON / ESP32 `serialOutput` / `stateBefore` / `stateAfter` / **exact 16×2 LCD output** inspector (`RawDocDrawer`, including `book-id` ↔ `SW#` binding preview).
    - Surfaces **`wrongShelfCount`** on the `Unsuccessful Logs` tab plus a **dismissible live Wrong-Shelf Alert banner**, and renders rose/red alert pills for `BOOK_WRONG_SHELF` and `WRONG_SHELF_PLACED`.
-   - Manages **`book_names`** (15-char NVS UID limit, `book-id` 1–6 → hardcoded `SW1–SW6` with clean green `SW# • G<pin>` pills and duplicate active `book-id` error guard), **`student_names`** (15-char NVS UID limit, `name` max 127 chars), read-only **Firmware Switch Map (`SW1–SW6`)** with a **16×2 LCD Message Reference** strip synced to `src/main.cpp`, split **`library_logs/records/{successful, unsuccessful, anonymous}`**, **`commands-log`** (`testswitches`, `nvs update`, `time now`, and heap delta telemetry), and global default theme publishing (**`site_settings/theme`**).
+   - Manages **`book_names`** (15-char NVS UID limit, `book-id` 1–6 → hardcoded `SW1–SW6` with clean green `SW# • G<pin>` pills and duplicate active `book-id` error guard), **`student_names`** (15-char NVS UID limit, `name` max 127 chars), read-only **Firmware Switch Map (`SW1–SW6`)** with a **16×2 LCD Message Reference** strip synced to `src/main.cpp`, split **`library_logs/records/{successful, unsuccessful, anonymous}`**, **`commands-log`** (`testswitches`, `nvs update`, `time now`, and heap delta telemetry), global default theme publishing (**`site_settings/theme`**), and the **Adaptive Performance & Custom Graphics** studio (**`site_settings/performance`** — live OS/browser/hardware readout, default tier `Auto`/`Full`/`Balanced`/`Lite`, **Blur %** and **Motion %** sliders with quick presets, and 5 granular feature toggles).
 
 ---
 
-## Adaptive Liquid Glass & Browser Notes
+## Adaptive Liquid Glass, Performance Tiers & Browser Notes
 
+- **Adaptive Performance Tiers (`src/core/devicePerformance.js`):** Combines CSS feature detection (`color-mix()`, `backdrop-filter`), hardware signals (`deviceMemory`, `hardwareConcurrency`, `saveData`, `prefers-reduced-motion`, touch/viewport width), and an OS/browser version safety net (e.g., iOS < 16.2, Android < 10, Chrome < 111, Firefox < 113, Safari < 16.2):
+  - **`full`** (desktops/laptops): Full Liquid Glass blur, Snell navbar lens (Blink), scroll parallax backdrop, pointer sheen, and scroll reveals.
+  - **`balanced`** (modern phones/tablets): Lighter blur (`45%`), reduced motion (`65%`), no Snell SVG lens, no `pointermove` `:root` recalcs, static backdrop without `will-change`.
+  - **`lite`** (old phones/browsers, low RAM, Data Saver, reduced motion): Zero `backdrop-filter`, crisp opaque/high-opacity Dark & Light card surfaces, no parallax or continuous animations, instant section visibility.
+- **Universal Old-Browser Fallbacks:** Plain hex/`rgba()` fallbacks precede every `color-mix()` declaration in `src/styles/liquidGlass.css`, `useScrollAtmosphere.js` uses pure-JS `mixHexColors()`, and `vite.config.js` targets `es2019` for broader mobile WebView compatibility.
 - **Clean Glass System (`src/styles/liquidGlass.css`):** Uses restrained `1px` specular edges, translucent theme-tinted fills, soft top inner catchlights, and high-diffusion `.liquid-glass-dialog` surfaces across both Dark and Light modes (including Light-mode shelf bay washes and segmented controls).
 - **Refraction Engine Behavior (`src/core/liquidGlass.js`, `src/components/LiquidGlassSvgDefs.jsx`):**
-  - **Chromium / Brave (`blink`):** Mounts an element-matched single-pass **Snell's Law rounded-rect SDF** `<canvas>` displacement map (`#lg-snell-nav`) on the floating `<nav>` bar using `backdrop-filter: url(#lg-snell-nav)`.
+  - **Chromium / Brave (`blink`, `full` tier only):** Mounts an element-matched single-pass **Snell's Law rounded-rect SDF** `<canvas>` displacement map (`#lg-snell-nav`) on the floating `<nav>` bar using `backdrop-filter: url(#lg-snell-nav)`.
   - **Firefox (`gecko-optical`):** Firefox silently drops the entire CSS `backdrop-filter` pass if `url(#...)` is included inside it, so SVG `url(#...)` backdrop refraction is gated away from Gecko to preserve clean frosted glass rendering.
 
 ---
@@ -74,6 +79,7 @@ Shelf Sense Web/
 │   │   └── secrets.local.js            # Gitignored local passcode & Firebase config
 │   ├── core/                           # DOM-free, React Native reusable logic
 │   │   ├── authGuard.js                # Passcode verification & session manager
+│   │   ├── devicePerformance.js        # OS/browser/hardware tier detection & % scaling
 │   │   ├── friendlyLabels.js           # Plain-English labels for public visitor views
 │   │   ├── lcdMessages.js              # Exact 16×2 HD44780 LCD strings from ESP32 main.cpp
 │   │   ├── liquidGlass.js              # SDF rounded-rect Snell's Law optics math
@@ -84,6 +90,7 @@ Shelf Sense Web/
 │   │   ├── useFirestoreCollection.js   # Real-time onSnapshot listener + CRUD actions
 │   │   ├── useScrollAtmosphere.js      # Scroll zones, theme vars & pointer highlight tracking
 │   │   ├── useShelfAdmin.js            # Orchestrated admin state & telemetry
+│   │   ├── useSitePerfDefault.js       # Syncs global perf defaults (`site_settings/performance`)
 │   │   └── useSiteThemeDefault.js      # Syncs global default theme (`site_settings/theme`)
 │   ├── styles/
 │   │   └── liquidGlass.css             # Dark & Light Liquid Glass, theme bindings & motion
@@ -146,6 +153,7 @@ ShelfSense connects to the `(default)` Firestore database (`eur3`):
 | `library_logs/records/{successful, unsuccessful, anonymous}` | `YYYY-MM-DD_HHMMSS` (`_1`, `_2`, or `1970-01-01_...` pre-NTP) | `successful`: `STUDENT_SCAN_SUCCESS`, `BOOK_RETURNED`, `BOOK_PROCESSED`; `unsuccessful`: `BOOK_WRONG_SHELF` (`WRONG_SHELF_PLACED`), `BOOK_NOT_RETURNED` (`NOT_RETURNED_TIMEOUT`); `anonymous`: `CARD_SUSPENDED`, `BOOK_SUSPENDED`, `WRONG_TAG_ORDER`, `SECURITY_ALERT`, `SESSION_TIMEOUT` |
 | `commands-log` | `YYYY-MM-DD_HHMMSS` | `actionSummary`, `command` (includes `testswitches`, `nvs update` diff-only sync, and `time now`, replacing removed automatic 30s clock broadcast), `docId`, `executionStatus`, `freeHeapBefore`, `freeHeapAfter`, `serialOutput`, `stateBefore`, `stateAfter`, `systemMode` (`REST_MODE`\|`NORMAL_STANDBY`), `timestamp` |
 | `site_settings/theme` | `theme` | `mode` (`dark`\|`light`), `themeId`, `updatedAt` |
+| `site_settings/performance` | `performance` | `defaultMode` (`auto`\|`full`\|`balanced`\|`lite`), `blurIntensity` (`0..100`), `animationIntensity` (`0..100`), `enableBackdropBlur`, `enableSnellRefraction`, `enableScrollParallax`, `enablePointerHighlights`, `enableScrollReveal`, `updatedAt` |
 
 ```javascript
 rules_version = '2';
@@ -175,6 +183,6 @@ service cloud.firestore {
 
 ## Testing & Cross-Platform Readiness
 
-- Run `npm test` (Vitest — `27` unit & UI tests passing) for auth guards, Firestore schemas/GPIO pin rules, Option B `book-id` switch mappings, exact `src/main.cpp` 16×2 LCD formatting, table engine, theme definitions, Snell SDF optics math, and UI component tests.
+- Run `npm test` (Vitest — `31` unit & UI tests passing) for auth guards, Firestore schemas/GPIO pin rules, Option B `book-id` switch mappings, exact `src/main.cpp` 16×2 LCD formatting, adaptive device/OS/browser performance tiers & hex mixing, table engine, theme definitions, Snell SDF optics math, and UI component tests.
 - Responsive layouts (`1440×900` desktop, `768×1024` tablet, `390×844` mobile) and `gecko-optical` frosted glass rendering are verified in **Firefox**.
 - All business logic inside `src/core/` and `src/hooks/` is decoupled from browser DOM presentation so it can be shared directly with a React Native / Expo client.
