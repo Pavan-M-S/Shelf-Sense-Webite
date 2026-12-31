@@ -925,6 +925,10 @@ html[data-enable-blur="false"] .liquid-glass-dialog,
 html[data-perf-tier="lite"] .liquid-glass-dialog {
   background: rgba(9, 15, 24, 0.98);
 }
+html[data-enable-blur="false"] .liquid-glass-pill,
+html[data-perf-tier="lite"] .liquid-glass-pill {
+  background: rgba(18, 28, 40, 0.92);
+}
 html[data-theme-mode="light"][data-enable-blur="false"] .liquid-glass,
 html[data-theme-mode="light"][data-perf-tier="lite"] .liquid-glass {
   background: rgba(255, 255, 255, 0.95);
@@ -938,6 +942,10 @@ html[data-theme-mode="light"][data-perf-tier="lite"] .liquid-glass-strong {
 html[data-theme-mode="light"][data-enable-blur="false"] .liquid-glass-dialog,
 html[data-theme-mode="light"][data-perf-tier="lite"] .liquid-glass-dialog {
   background: #ffffff;
+}
+html[data-theme-mode="light"][data-enable-blur="false"] .liquid-glass-pill,
+html[data-theme-mode="light"][data-perf-tier="lite"] .liquid-glass-pill {
+  background: rgba(255, 255, 255, 0.96);
 }
 
 /* Lite tier: stop continuous animations, heavy transitions, and will-change hoarding */

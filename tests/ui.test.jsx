@@ -522,6 +522,8 @@ describe('UI Components & Pages SSR Smoke Checks', () => {
     expect(themeLightHtml).toContain('Lite');
     expect(themeLightHtml).toContain('Android 14 • Chrome 131');
     expect(themeLightHtml).toContain('Blur 45% • Motion 65%');
+    expect(themeLightHtml).toContain('max-h-[90vh]');
+    expect(themeLightHtml).toContain('overflow-y-auto');
 
     const backdropHtml = renderToStaticMarkup(
       <ScrollBookBackdrop scrollProgress={0.5} themeMode="dark" enabled tier="full" />

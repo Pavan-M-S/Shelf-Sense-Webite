@@ -44,7 +44,7 @@ export default function ThemeSettingsModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/55 backdrop-blur-md"
       role="dialog"
       aria-modal="true"
       aria-labelledby="theme-settings-title"
@@ -52,7 +52,7 @@ export default function ThemeSettingsModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="liquid-glass-strong liquid-glass-dialog w-full max-w-xl rounded-3xl p-6 sm:p-7 relative overflow-hidden">
+      <div className="liquid-glass-strong liquid-glass-dialog w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-3xl p-5 sm:p-7 relative">
         {/* Specular top hairline */}
         <div
           aria-hidden="true"
@@ -140,7 +140,7 @@ export default function ThemeSettingsModal({
             </span>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-[310px] overflow-y-auto pr-1">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-[190px] sm:max-h-[280px] overflow-y-auto pr-1">
             {themes.map((t) => {
               const selected = t.id === themeId;
               return (
